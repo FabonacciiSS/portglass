@@ -89,11 +89,25 @@ directory.
 `assets\app.ico` (7 sizes, 16-256) is generated from code by `tools\make-icon.ps1` and
 embedded both in the exe and in the window chrome.
 
+The mark is drawn from primitives: a black disc with eight white dots on its band, a black
+phone, and a ring on the screen (the porthole). It is a code rebuild of the concept in
+`C:\Users\SSS\Downloads\Win-Andriod.png`, not a downscale of that bitmap — the eight dots
+are 0.055 of the canvas, i.e. under one pixel at 16 px, and the screen ring's stroke goes
+sub-pixel too. Below 32 px the generator therefore drops the dots and the ring and keeps
+only the disc plus the phone silhouette, which is what actually reads in a taskbar.
+
 It is **not** the upstream Porthole logo. Apache-2.0 covers source code, not trademarks;
 reusing the name or logo of the original project is not permitted, and sharing an icon
-between two different implementations would also mislead users. The mark is drawn from
-primitives — dark shell, light window, blue phone — which is a generic "phone in a window"
-idea rather than upstream artwork.
+between two implementations would also mislead users.
+
+To use a different bitmap instead, convert it with:
+
+```powershell
+.\tools\png-to-ico.ps1 -Source path\to\art.png -Destination assets\app.ico
+```
+
+The converter resamples per size (a 2048 px source scaled straight to 16 px turns to mush)
+and keeps alpha.
 
 Useful environment variables:
 

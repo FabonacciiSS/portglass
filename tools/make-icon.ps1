@@ -1,8 +1,13 @@
 # Generates assets/app.ico (multi-size) and assets/icon-256.png.
 #
-# The mark is deliberately simple so it stays readable at 16x16 in the taskbar:
-# a dark rounded square (the app chrome), a light window frame, and a blue phone screen.
-# Drawn from primitives - no third-party artwork, no upstream logo.
+# Design (rebuilt from the user's Win-Andiod concept, not copied bitmap):
+#   black disc -> white inner disc (annulus) -> 8 white dots on the band ->
+#   black phone -> white screen -> black ring on the screen (the "porthole")
+#
+# Why code instead of downscaling the source PNG:
+#   * the 8 dots are ~0.055 of the canvas, i.e. <1px at 16px, so they turn to grey mush
+#   * the screen ring stroke goes sub-pixel below 32px
+# So small sizes get a simplified drawing (no dots, no ring) instead of a blurry full one.
 
 [CmdletBinding()]
 param()
@@ -14,9 +19,17 @@ $root = Split-Path -Parent $PSScriptRoot
 $assets = Join-Path $root 'assets'
 New-Item -ItemType Directory -Force -Path $assets | Out-Null
 
+$ink = [System.Drawing.Color]::FromArgb(255, 11, 13, 18)     # near-black
+$paper = [System.Drawing.Color]::FromArgb(255, 255, 255, 255)
+
 function New-RoundedPath([double]$x, [double]$y, [double]$w, [double]$h, [double]$r) {
     $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $r = [Math]::Min($r, [Math]::Min($w, $h) / 2)
     $d = $r * 2
+    if ($d -le 0.01) {
+        $path.AddRectangle([System.Drawing.RectangleF]::new([float]$x, [float]$y, [float]$w, [float]$h))
+        return $path
+    }
     $path.AddArc([float]$x, [float]$y, [float]$d, [float]$d, 180, 90)
     $path.AddArc([float]($x + $w - $d), [float]$y, [float]$d, [float]$d, 270, 90)
     $path.AddArc([float]($x + $w - $d), [float]($y + $h - $d), [float]$d, [float]$d, 0, 90)
@@ -25,92 +38,81 @@ function New-RoundedPath([double]$x, [double]$y, [double]$w, [double]$h, [double
     return $path
 }
 
+function Fill-Circle($g, [double]$cx, [double]$cy, [double]$r, $color) {
+    $brush = New-Object System.Drawing.SolidBrush $color
+    $g.FillEllipse($brush, [float]($cx - $r), [float]($cy - $r), [float]($r * 2), [float]($r * 2))
+    $brush.Dispose()
+}
+
 function New-IconBitmap([int]$size) {
     $bmp = New-Object System.Drawing.Bitmap $size, $size
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
     $g.Clear([System.Drawing.Color]::Transparent)
 
     $k = $size / 256.0
+    $cx = 128 * $k
+    $cy = 128 * $k
 
-    # background: rounded square in the same tone as the app window
-    $bgPath = New-RoundedPath 0 0 $size $size (58 * $k)
-    $bgBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 22, 23, 28))
-    $g.FillPath($bgBrush, $bgPath)
+    # Below ~32px the dots and the screen ring cannot survive; drop them and thicken what
+    # remains so the silhouette still reads at 16px in the taskbar.
+    $detailed = $size -ge 32
+    $insetScale = if ($size -le 24) { 1.0 } else { 0.94 }
 
-    # window frame
-    $winX = 34 * $k; $winY = 48 * $k; $winW = 188 * $k; $winH = 160 * $k
-    $winPath = New-RoundedPath $winX $winY $winW $winH (18 * $k)
-    $winBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 233, 235, 238))
-    $g.FillPath($winBrush, $winPath)
+    $outerR = 128 * $insetScale * $k
+    $innerR = 96 * $insetScale * $k
 
-    # title bar strip, clipped to the window so it keeps the rounded corners
-    $clip = $g.Clip
-    $g.SetClip($winPath)
-    $barBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 199, 203, 210))
-    $g.FillRectangle($barBrush, [float]$winX, [float]$winY, [float]$winW, [float](22 * $k))
-    $g.Clip = $clip
+    Fill-Circle $g $cx $cy $outerR $ink
+    Fill-Circle $g $cx $cy $innerR $paper
 
-    # traffic-light dots, muted so they read as a window without shouting
-    $dotColors = @(
-        [System.Drawing.Color]::FromArgb(255, 224, 108, 96),
-        [System.Drawing.Color]::FromArgb(255, 229, 192, 123),
-        [System.Drawing.Color]::FromArgb(255, 152, 195, 121)
-    )
-    $dotR = [Math]::Max(1.0, 3.4 * $k)
-    for ($i = 0; $i -lt 3; $i++) {
-        $cx = $winX + (16 + $i * 12) * $k
-        $cy = $winY + 11 * $k
-        $dotBrush = New-Object System.Drawing.SolidBrush $dotColors[$i]
-        $g.FillEllipse($dotBrush, [float]($cx - $dotR), [float]($cy - $dotR), [float]($dotR * 2), [float]($dotR * 2))
-        $dotBrush.Dispose()
+    if ($detailed) {
+        $dotR = 7.0 * $insetScale * $k
+        $dotOrbit = 114 * $insetScale * $k
+        for ($i = 0; $i -lt 8; $i++) {
+            $angle = $i * [Math]::PI / 4
+            $dx = $cx + $dotOrbit * [Math]::Cos($angle)
+            $dy = $cy + $dotOrbit * [Math]::Sin($angle)
+            Fill-Circle $g $dx $dy $dotR $paper
+        }
     }
 
-    # phone screen, vertically centred in the window body below the title bar
-    $bodyTop = $winY + 22 * $k
-    $bodyHeight = $winH - 22 * $k
-    $phW = 56 * $k
-    $phH = 100 * $k
-    $phX = $winX + ($winW - $phW) / 2
-    $phY = $bodyTop + ($bodyHeight - $phH) / 2
-    $phPath = New-RoundedPath $phX $phY $phW $phH (11 * $k)
+    # phone body
+    $phoneW = 92 * $insetScale * $k
+    $phoneH = 140 * $insetScale * $k
+    $phoneX = $cx - $phoneW / 2
+    $phoneY = $cy - $phoneH / 2
+    $phonePath = New-RoundedPath $phoneX $phoneY $phoneW $phoneH (14 * $insetScale * $k)
+    $brush = New-Object System.Drawing.SolidBrush $ink
+    $g.FillPath($brush, $phonePath)
+    $brush.Dispose()
 
-    # dark bezel keeps the silhouette readable at 16x16
-    $bezelPen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(255, 26, 29, 36)), ([float](3 * $k))
-    $g.DrawPath($bezelPen, $phPath)
+    # screen
+    $screenW = 72 * $insetScale * $k
+    $screenH = 108 * $insetScale * $k
+    $screenX = $cx - $screenW / 2
+    $screenY = $cy - $screenH / 2
+    $screenPath = New-RoundedPath $screenX $screenY $screenW $screenH ([Math]::Max(0.5, 4 * $insetScale * $k))
+    $brush = New-Object System.Drawing.SolidBrush $paper
+    $g.FillPath($brush, $screenPath)
+    $brush.Dispose()
 
-    $gradRect = New-Object System.Drawing.RectangleF ([float]$phX), ([float]$phY), ([float]$phW), ([float]$phH)
-    $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush (
-        $gradRect,
-        [System.Drawing.Color]::FromArgb(255, 47, 128, 237),
-        [System.Drawing.Color]::FromArgb(255, 79, 195, 247),
-        [System.Drawing.Drawing2D.LinearGradientMode]::Vertical)
-    $g.FillPath($grad, $phPath)
-
-    # speaker slit
-    $slitW = 14 * $k
-    $slitH = [Math]::Max(1.0, 2.2 * $k)
-    $slitX = $phX + ($phW - $slitW) / 2
-    $slitY = $phY + 5 * $k
-    $slitPath = New-RoundedPath $slitX $slitY $slitW $slitH ($slitH / 2)
-    $slitBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(150, 10, 20, 35))
-    $g.FillPath($slitBrush, $slitPath)
-
-    # home indicator, dark enough to survive on the light end of the gradient
-    $barW = 20 * $k
-    $barH = [Math]::Max(1.0, 3 * $k)
-    $barX = $phX + ($phW - $barW) / 2
-    $barY = $phY + $phH - 10 * $k
-    $homeBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(190, 12, 24, 40))
-    $homePath = New-RoundedPath $barX $barY $barW $barH ($barH / 2)
-    $g.FillPath($homeBrush, $homePath)
+    if ($detailed) {
+        # the porthole ring
+        $ringR = 29 * $insetScale * $k
+        $stroke = [Math]::Max(1.6, 9 * $insetScale * $k)
+        $pen = New-Object System.Drawing.Pen $ink, ([float]$stroke)
+        $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+        $g.DrawEllipse($pen, [float]($cx - $ringR), [float]($cy - $ringR), [float]($ringR * 2), [float]($ringR * 2))
+        $pen.Dispose()
+    }
 
     $g.Dispose()
+    $phonePath.Dispose()
+    $screenPath.Dispose()
     return $bmp
 }
 
-# PNG bytes per size
 $sizes = @(16, 24, 32, 48, 64, 128, 256)
 $pngs = @()
 foreach ($s in $sizes) {
@@ -121,39 +123,29 @@ foreach ($s in $sizes) {
     if ($s -eq 256) {
         $bmp.Save((Join-Path $assets 'icon-256.png'), [System.Drawing.Imaging.ImageFormat]::Png)
     }
-    $bmp.Dispose()
-    $ms.Dispose()
+    if ($s -eq 32) {
+        $bmp.Save((Join-Path $assets 'icon-32.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+    }
+    $bmp.Dispose(); $ms.Dispose()
 }
 
-# ICO container: ICONDIR + ICONDIRENTRY per image + PNG payloads
 $icoPath = Join-Path $assets 'app.ico'
 $fs = [System.IO.File]::Create($icoPath)
 $bw = New-Object System.IO.BinaryWriter $fs
-
-$bw.Write([UInt16]0)                 # reserved
-$bw.Write([UInt16]1)                 # type = icon
-$bw.Write([UInt16]$sizes.Count)      # image count
+$bw.Write([UInt16]0); $bw.Write([UInt16]1); $bw.Write([UInt16]$sizes.Count)
 
 $offset = 6 + 16 * $sizes.Count
 for ($i = 0; $i -lt $sizes.Count; $i++) {
-    $s = $sizes[$i]
-    $data = $pngs[$i]
+    $s = $sizes[$i]; $data = $pngs[$i]
     $dim = if ($s -ge 256) { 0 } else { $s }
-    $bw.Write([Byte]$dim)            # width
-    $bw.Write([Byte]$dim)            # height
-    $bw.Write([Byte]0)               # palette
-    $bw.Write([Byte]0)               # reserved
-    $bw.Write([UInt16]1)             # planes
-    $bw.Write([UInt16]32)            # bits per pixel
-    $bw.Write([UInt32]$data.Length)  # size
-    $bw.Write([UInt32]$offset)       # offset
+    $bw.Write([Byte]$dim); $bw.Write([Byte]$dim)
+    $bw.Write([Byte]0); $bw.Write([Byte]0)
+    $bw.Write([UInt16]1); $bw.Write([UInt16]32)
+    $bw.Write([UInt32]$data.Length); $bw.Write([UInt32]$offset)
     $offset += $data.Length
 }
-
 foreach ($data in $pngs) { $bw.Write($data) }
-$bw.Flush()
-$bw.Dispose()
-$fs.Dispose()
+$bw.Flush(); $bw.Dispose(); $fs.Dispose()
 
-Write-Host ("app.ico     {0:N1} KB  ({1} sizes: {2})" -f ((Get-Item $icoPath).Length / 1KB), $sizes.Count, ($sizes -join ', '))
-Write-Host ("icon-256    {0:N1} KB" -f ((Get-Item (Join-Path $assets 'icon-256.png')).Length / 1KB))
+Write-Host ("app.ico   {0:N1} KB  ({1} sizes)" -f ((Get-Item $icoPath).Length / 1KB), $sizes.Count)
+Write-Host ("icon-256  {0:N1} KB" -f ((Get-Item (Join-Path $assets 'icon-256.png')).Length / 1KB))

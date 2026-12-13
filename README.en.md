@@ -58,7 +58,8 @@ A working prototype, not a shippable product.
 | Clipboard: PC → phone | ✅ |
 | Clipboard: phone → PC | ✅ |
 | Reconnect and first-frame watchdog | ✅ |
-| Multi-device, tray, persisted settings | ⬜ |
+| Multi-device: device console, one window per phone | ✅ |
+| Tray icon, persisted settings | ⬜ |
 | Installer (MSIX), code signing | ⬜ |
 
 Tested on: **HUAWEI Mate 40 Pro (OCE-AN10, HarmonyOS 4 / Android 12 base, SDK 31)**.
@@ -132,7 +133,7 @@ The apphost cannot find a runtime installed outside the default location. Launch
 ## Roadmap
 
 - [x] Clipboard in both directions
-- [ ] Multi-device: one window per phone, a console to manage them
+- [x] Multi-device: one window per phone, a console to manage them
 - [x] Wireless debugging in the UI (one click; success depends on whether the router isolates clients)
 - [~] Slim down FFmpeg: unused `avformat` dropped (19 MB); going further needs a custom build
 - [x] First-frame watchdog and automatic reconnect

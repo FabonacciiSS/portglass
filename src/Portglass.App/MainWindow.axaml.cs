@@ -23,8 +23,16 @@ public partial class MainWindow : Window
     private int _snapshotTaken;
     private bool _touchDown;
 
-    public MainWindow()
+    private readonly string? _serial;
+
+    /// <summary>Parameterless ctor for the XAML loader.</summary>
+    public MainWindow() : this(null)
     {
+    }
+
+    public MainWindow(string? serial)
+    {
+        _serial = serial;
         InitializeComponent();
         ApplyWindowIcon();
 
@@ -67,7 +75,7 @@ public partial class MainWindow : Window
 
         try
         {
-            await _controller.StartAsync();
+            await _controller.StartAsync(_serial);
         }
         catch (Exception ex)
         {

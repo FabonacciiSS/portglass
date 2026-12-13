@@ -19,6 +19,7 @@ string? serverJar = null;
 string? sendKey = null;
 string? tap = null;
 string? clipboardTest = null;
+string? hidTypes = null;
 
 for (int i = 0; i < args.Length; i++)
 {
@@ -37,6 +38,7 @@ for (int i = 0; i < args.Length; i++)
         case "--send-key": sendKey = args[++i]; break;
         case "--tap": tap = args[++i]; break;
         case "--clipboard-test": clipboardTest = args[++i]; break;
+        case "--hid-types": hidTypes = args[++i]; break;
         case "-h" or "--help":
             PrintHelp();
             return 0;
@@ -72,7 +74,7 @@ using (decoder)
 
     if (live)
     {
-        return await RunLiveAsync(decoder, stats, outDir, maxFrames, seconds, serial, adbPath, serverJar, sendKey, tap, clipboardTest);
+        return await RunLiveAsync(decoder, stats, outDir, maxFrames, seconds, serial, adbPath, serverJar, sendKey, tap, clipboardTest, hidTypes);
     }
 
     if (input is null)
@@ -106,7 +108,8 @@ static async Task<int> RunLiveAsync(
     string? serverJar,
     string? sendKey,
     string? tap,
-    string? clipboardTest)
+    string? clipboardTest,
+    string? hidTypes)
 {    string adb = ResolveAdb(adbPath);
     string jar = ResolveServerJar(serverJar);
     Console.WriteLine($"adb      {adb}");
@@ -171,8 +174,52 @@ static async Task<int> RunLiveAsync(
         tapPoint = (tx, ty);
     }
 
-    if (!string.IsNullOrEmpty(clipboardTest))
+    if (!string.IsNullOrEmpty(hidTypes))
     {
+        if (session.Control is null)
+        {
+            Console.Error.WriteLine("no control socket; cannot test HID");
+            return 7;
+        }
+
+        session.Control.UhidCreate(
+            HidKeyboard.DefaultId,
+            HidKeyboard.VendorId,
+            HidKeyboard.ProductId,
+            HidKeyboard.DeviceName,
+            HidKeyboard.ReportDescriptor);
+
+        Console.WriteLine($"HID typing: {hidTypes}");
+        await Task.Delay(500);
+
+        foreach (char c in hidTypes)
+        {
+            byte usage = char.IsAsciiDigit(c)
+                ? HidKeyboard.Usage.Digit(c - '0')
+                : c == '\n' ? HidKeyboard.Usage.Enter : HidKeyboard.Usage.Letter(c);
+
+            if (usage == HidKeyboard.Usage.None)
+            {
+                continue;
+            }
+
+            var report = new byte[HidKeyboard.ReportSize];
+            HidKeyboard.WriteReport(report, 0, usage);
+            session.Control.UhidInput(HidKeyboard.DefaultId, report);
+
+            HidKeyboard.WriteReport(report, 0, 0);
+            session.Control.UhidInput(HidKeyboard.DefaultId, report);
+
+            await Task.Delay(150);
+        }
+
+        await Task.Delay(300);
+        session.Control.UhidDestroy(HidKeyboard.DefaultId);
+        Console.WriteLine("RESULT=HID_SENT");
+        return 0;
+    }
+
+    if (!string.IsNullOrEmpty(clipboardTest))    {
         if (session.Control is null)
         {
             Console.Error.WriteLine("没有控制通道，无法测试剪贴板");

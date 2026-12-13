@@ -230,7 +230,10 @@ public partial class MainWindow : Window
                     _pin.Append('*');
                 }
 
+                // Press and release: without the release, clicking the same digit twice
+                // produces an identical HID report and the phone sees only one keypress.
                 _controller.SendHidKey(0, HidKeyboard.Usage.Digit(value));
+                _controller.ReleaseHidKeys();
                 break;
         }
 

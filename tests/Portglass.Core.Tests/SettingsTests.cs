@@ -49,7 +49,7 @@ public class SettingsTests
         settings.RememberWirelessSerial("R5CN1234ABCD");
         settings.RememberWirelessSerial("host:5555");
 
-        Assert.True(settings.PrefersWireless("ujn0220c17025910"));
+        Assert.True(settings.PrefersWireless("r5cn1234abcd"));
         Assert.False(settings.PrefersWireless("OTHER"));
         Assert.Single(settings.WirelessSerials);
     }

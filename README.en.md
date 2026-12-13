@@ -68,7 +68,7 @@ A working prototype, not a shippable product.
 | Tray icon, per-device window geometry | ✅ |
 | MSIX package (unsigned, `tools\build-msix.ps1`) | ✅ |
 
-Tested on: **HUAWEI Mate 40 Pro (OCE-AN10, HarmonyOS 4 / Android 12 base, SDK 31)**.
+Tested on: **HUAWEI Mate 40 Pro (OCE-AN10, HarmonyOS 4 / Android 12 base, SDK 31)** at 652×1440.
 
 ## Controls
 

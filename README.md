@@ -59,7 +59,7 @@
 | 托盘图标、窗口尺寸/位置记忆 | ✅ |
 | MSIX 包（未签名，`tools\build-msix.ps1`） | ✅ |
 
-已实测机型：**HUAWEI Mate 40 Pro（OCE-AN10，HarmonyOS 4 / Android 12 基底，SDK 31）**。
+真机实测：**HUAWEI Mate 40 Pro（OCE-AN10，HarmonyOS 4 / Android 12 基底，SDK 31）**，652×1440。
 
 ## 快捷键
 

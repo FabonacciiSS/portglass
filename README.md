@@ -101,7 +101,13 @@ FFmpeg 共享库用脚本拉取，只取需要的四个 DLL（约 105 MB）：
 
 **能不能不插线？**
 
-可以。先插一次线执行 `adb tcpip 5555`，之后同一网络下 `adb connect <手机IP>:5555`。跨网络需要 Tailscale 这类组网，方案对比见 [docs/windows-setup.md](docs/windows-setup.md)。
+可以。点状态栏的 <kbd>⇄</kbd>，它会自动完成 `adb tcpip 5555` + `adb connect`，之后拔线也能用。
+
+地址会被记住：下次启动时如果没检测到 USB 设备，控制台会先尝试上次的无线地址。
+
+手机**重启**会让 `adb tcpip` 失效。这时插一次线，控制台会自动重新开启无线并连回来——不需要再点按钮。
+
+跨网络（异地）需要 Tailscale 这类组网，先手工 `adb connect 100.x.y.z:5555`，控制台会把它当成一台普通设备列出来，方案对比见 [docs/windows-setup.md](docs/windows-setup.md)。
 
 **为什么硬解反而更慢？**
 

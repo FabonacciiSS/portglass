@@ -296,7 +296,7 @@ public sealed class AdbClient(string adbPath)
         var result = await RunAsync(
             ["connect", endpoint],
             cancellationToken,
-            TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+            TimeSpan.FromSeconds(8)).ConfigureAwait(false);
 
         return result.Success && !result.Combined.Contains("failed", StringComparison.OrdinalIgnoreCase)
             && !result.Combined.Contains("cannot", StringComparison.OrdinalIgnoreCase);

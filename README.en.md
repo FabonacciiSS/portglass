@@ -114,9 +114,16 @@ Run `tools\fix-adb-driver.ps1` once. Details in [docs/windows-setup.md](docs/win
 
 **Can it work without a cable?**
 
-Yes: `adb tcpip 5555` once over USB, then `adb connect <phone-ip>:5555` on the same network.
-Across networks you need an overlay network such as Tailscale — options compared in
-[docs/windows-setup.md](docs/windows-setup.md).
+Yes. Press <kbd>⇄</kbd> in the status bar: it runs `adb tcpip 5555`, connects to the phone's
+Wi-Fi address, and remembers it. On the next launch, if no USB device is found, the console
+tries the remembered endpoint first.
+
+A **reboot** clears `adb tcpip` on the device. Plug the cable in once and the console
+re-provisions the wireless link automatically — no button needed.
+
+Across networks you need an overlay network such as Tailscale: run
+`adb connect 100.x.y.z:5555` by hand and the console will list it like any other device.
+Options compared in [docs/windows-setup.md](docs/windows-setup.md).
 
 **Why is hardware decoding slower than software here?**
 

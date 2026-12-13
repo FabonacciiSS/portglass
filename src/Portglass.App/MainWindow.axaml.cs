@@ -451,6 +451,16 @@ public partial class MainWindow : Window
             }
 
             await _controller.SwitchToAsync(endpoint);
+
+            // Remember it: next launch will try this endpoint before anything else, and the
+            // console will re-provision the phone automatically if it comes back over USB.
+            var store = new Portglass.Core.Settings.SettingsStore(Portglass.Core.Settings.SettingsStore.DefaultPath);
+            var settings = store.Load();
+            settings.RememberEndpoint(endpoint);
+            settings.RememberWirelessSerial(serial);
+            settings.LastSerial = endpoint;
+            store.Save(settings);
+
             StatusText.Text = $"已切换到无线 {endpoint}";
         }
         catch (Exception ex)

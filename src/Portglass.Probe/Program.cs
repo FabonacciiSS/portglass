@@ -349,19 +349,8 @@ static string ResolveServerJar(string? explicitPath)
         return Path.GetFullPath(explicitPath);
     }
 
-    var dir = new DirectoryInfo(AppContext.BaseDirectory);
-    while (dir != null)
-    {
-        string candidate = Path.Combine(dir.FullName, "vendor", "scrcpy-server.jar");
-        if (File.Exists(candidate))
-        {
-            return candidate;
-        }
-
-        dir = dir.Parent;
-    }
-
-    throw new FileNotFoundException("scrcpy-server.jar not found; run tools/fetch-vendor.ps1");
+    return Portglass.Core.RuntimeAssets.Find("scrcpy-server.jar")
+        ?? throw new FileNotFoundException("scrcpy-server.jar not found; run tools/fetch-vendor.ps1");
 }
 
 static string? ResolveFfmpegRoot(string? explicitPath)

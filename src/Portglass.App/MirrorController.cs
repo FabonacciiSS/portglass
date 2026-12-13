@@ -404,19 +404,7 @@ public sealed class MirrorController : IAsyncDisposable
 
     private static string? LocateServerJar()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null)
-        {
-            string candidate = Path.Combine(dir.FullName, "vendor", "scrcpy-server.jar");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = dir.Parent;
-        }
-
-        return null;
+        return Portglass.Core.RuntimeAssets.Find("scrcpy-server.jar");
     }
 
     public async ValueTask DisposeAsync()

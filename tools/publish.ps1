@@ -1,17 +1,17 @@
-# Produces a self-contained Windows build that runs without .NET installed.
+# Builds the downloadable Windows build.
 #
-#   .\tools\publish.ps1              # publish + copy vendor assets
-#   .\tools\publish.ps1 -Zip         # also produce publish\Portglass-win-x64.zip
+#   .\tools\publish.ps1            # single-file Portglass.exe (bundled runtime assets)
+#   .\tools\publish.ps1 -Folder    # folder build + zip (for debugging the layout)
 #
-# Output: publish\Portglass\Portglass.exe
+# Single-file output: publish\Portglass.exe
 #
-# The vendor folder must sit next to the exe: AdbClient and FfmpegRuntime walk up from
-# AppContext.BaseDirectory looking for vendor\adb.exe, vendor\scrcpy-server.jar and
-# vendor\ffmpeg\bin, so the published layout mirrors the repo layout.
+# The exe carries adb, scrcpy-server.jar and the FFmpeg DLLs as embedded resources and
+# unpacks them to %LOCALAPPDATA%\Portglass\runtime on first launch, so nothing has to sit
+# next to it.
 
 [CmdletBinding()]
 param(
-    [switch]$Zip,
+    [switch]$Folder,
     [string]$Runtime = 'win-x64'
 )
 
@@ -25,52 +25,59 @@ if (Test-Path (Join-Path $localSdk 'dotnet.exe')) {
 }
 
 $project = Join-Path $root 'src\Portglass.App\Portglass.App.csproj'
-$outDir = Join-Path $root "publish\Portglass"
+$publishRoot = Join-Path $root 'publish'
 
-Write-Host 'publishing (self-contained) ...'
-& dotnet publish $project `
-    -c Release `
-    -r $Runtime `
-    --self-contained true `
-    -p:DebugType=none `
-    -p:GenerateDocumentationFile=false `
-    -o $outDir `
-    --nologo -v q
+if ($Folder) {
+    $outDir = Join-Path $publishRoot 'folder'
+    Write-Host 'publishing folder build ...'
+    & dotnet publish $project -c Release -r $Runtime --self-contained true `
+        -p:DebugType=none -p:BundleRuntime=false -o $outDir --nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
 
-if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
+    $vendorOut = Join-Path $outDir 'vendor'
+    New-Item -ItemType Directory -Force -Path $vendorOut | Out-Null
+    foreach ($name in @('adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'scrcpy-server.jar')) {
+        $src = Join-Path $root "vendor\$name"
+        if (-not (Test-Path $src)) { throw "missing vendor\$name - run tools/fetch-vendor.ps1" }
+        Copy-Item $src $vendorOut -Force
+    }
 
-Write-Host 'copying vendor assets ...'
-$vendorOut = Join-Path $outDir 'vendor'
-New-Item -ItemType Directory -Force -Path $vendorOut | Out-Null
+    $ffmpegSrc = Join-Path $root 'vendor\ffmpeg\bin'
+    $ffmpegOut = Join-Path $vendorOut 'ffmpeg\bin'
+    New-Item -ItemType Directory -Force -Path $ffmpegOut | Out-Null
+    Get-ChildItem $ffmpegSrc -Filter '*.dll' |
+        Where-Object { $_.Name -notmatch '^av(format|filter|device)-' } |
+        ForEach-Object { Copy-Item $_.FullName $ffmpegOut -Force }
 
-$vendor = Join-Path $root 'vendor'
-foreach ($name in @('adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'scrcpy-server.jar')) {
-    $src = Join-Path $vendor $name
-    if (-not (Test-Path $src)) { throw "missing vendor/$name - run tools/fetch-vendor.ps1" }
-    Copy-Item $src $vendorOut -Force
-}
-
-$ffmpegSrc = Join-Path $vendor 'ffmpeg\bin'
-if (-not (Test-Path $ffmpegSrc)) { throw 'missing vendor\ffmpeg\bin - run tools\fetch-ffmpeg.ps1' }
-$ffmpegOut = Join-Path $vendorOut 'ffmpeg\bin'
-New-Item -ItemType Directory -Force -Path $ffmpegOut | Out-Null
-
-# Only the libraries the app actually loads. avformat/avfilter/avdevice are unused and
-# avformat alone is ~19 MB; swresample must stay because the shared avcodec links against it.
-Get-ChildItem $ffmpegSrc -Filter '*.dll' |
-    Where-Object { $_.Name -notmatch '^av(format|filter|device)-' } |
-    ForEach-Object { Copy-Item $_.FullName $ffmpegOut -Force }
-
-$exe = Join-Path $outDir 'Portglass.exe'
-if (-not (Test-Path $exe)) { throw "publish produced no exe at $exe" }
-
-$size = (Get-ChildItem $outDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
-Write-Host ("published   {0}" -f $exe)
-Write-Host ("size        {0:N0} MB" -f $size)
-
-if ($Zip) {
-    $zipPath = Join-Path $root "publish\Portglass-$Runtime.zip"
+    $zipPath = Join-Path $publishRoot "Portglass-$Runtime.zip"
     Remove-Item $zipPath -ErrorAction SilentlyContinue
     Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
-    Write-Host ("zip         {0}  ({1:N0} MB)" -f $zipPath, ((Get-Item $zipPath).Length / 1MB))
+
+    $size = (Get-ChildItem $outDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
+    Write-Host ("folder   {0}  ({1:N0} MB)" -f $outDir, $size)
+    Write-Host ("zip      {0}  ({1:N0} MB)" -f $zipPath, ((Get-Item $zipPath).Length / 1MB))
+    return
 }
+
+$tmp = Join-Path $publishRoot 'single'
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+
+Write-Host 'publishing single file (bundling adb, scrcpy-server, FFmpeg) ...'
+& dotnet publish $project -c Release -r $Runtime --self-contained true `
+    -p:PublishSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:EnableCompressionInSingleFile=true `
+    -p:BundleRuntime=true `
+    -p:DebugType=none `
+    -o $tmp --nologo -v q
+if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
+
+$built = Join-Path $tmp 'Portglass.exe'
+if (-not (Test-Path $built)) { throw "no Portglass.exe in $tmp" }
+
+$final = Join-Path $publishRoot 'Portglass.exe'
+New-Item -ItemType Directory -Force -Path $publishRoot | Out-Null
+Move-Item $built $final -Force
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+
+Write-Host ("exe      {0}  ({1:N1} MB)" -f $final, ((Get-Item $final).Length / 1MB))

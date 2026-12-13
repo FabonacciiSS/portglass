@@ -11,5 +11,9 @@
     <PackageReference Include="FFmpeg.AutoGen" Version="8.1.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Portglass.Core\Portglass.Core.csproj" />
+  </ItemGroup>
+
 </Project>
 

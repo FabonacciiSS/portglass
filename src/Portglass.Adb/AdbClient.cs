@@ -50,16 +50,11 @@ public sealed class AdbClient(string adbPath)
             return Path.GetFullPath(env);
         }
 
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null)
+        // Development tree first, then the runtime unpacked from the single-file build.
+        string? bundled = Portglass.Core.RuntimeAssets.Find("adb.exe");
+        if (bundled is not null)
         {
-            string candidate = Path.Combine(dir.FullName, "vendor", "adb.exe");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = dir.Parent;
+            return bundled;
         }
 
         string? path = Environment.GetEnvironmentVariable("PATH");

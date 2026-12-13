@@ -37,10 +37,15 @@ public partial class ConsoleWindow : Window
     private async Task RefreshAsync()
     {
         RefreshButton.IsEnabled = false;
-        HintText.Text = "正在扫描设备…";
+        HintText.Text = "正在准备运行环境…";
 
         try
         {
+            // The single-file build unpacks adb/FFmpeg on first launch; keep that off the UI
+            // thread so the window stays responsive.
+            await Task.Run(Portglass.Core.RuntimeAssets.EnsureReady);
+
+            HintText.Text = "正在扫描设备…";
             string? adbPath = AdbClient.LocateAdb();
             if (adbPath is null)
             {

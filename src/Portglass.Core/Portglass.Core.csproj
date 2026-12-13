@@ -6,4 +6,21 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!--
+    The released build is a single .exe, so the runtime binaries are embedded here and
+    unpacked on first run by RuntimeAssets. Guarded by Exists() so a clone without vendor/
+    (before tools/fetch-vendor.ps1) still builds.
+  -->
+  <ItemGroup Condition="Exists('..\..\vendor\adb.exe') and '$(BundleRuntime)' == 'true'">
+    <EmbeddedResource Include="..\..\vendor\adb.exe" LogicalName="vendor/adb.exe" />
+    <EmbeddedResource Include="..\..\vendor\AdbWinApi.dll" LogicalName="vendor/AdbWinApi.dll" />
+    <EmbeddedResource Include="..\..\vendor\AdbWinUsbApi.dll" LogicalName="vendor/AdbWinUsbApi.dll" />
+    <EmbeddedResource Include="..\..\vendor\scrcpy-server.jar" LogicalName="vendor/scrcpy-server.jar" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('..\..\vendor\ffmpeg\bin') and '$(BundleRuntime)' == 'true'">
+    <EmbeddedResource Include="..\..\vendor\ffmpeg\bin\*.dll"
+                      LogicalName="vendor/ffmpeg/bin/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

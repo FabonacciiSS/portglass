@@ -65,8 +65,8 @@ A working prototype, not a shippable product.
 | Clipboard: phone → PC | ✅ |
 | Reconnect and first-frame watchdog | ✅ |
 | Multi-device: device console, one window per phone | ✅ |
-| Tray icon, persisted settings | ⬜ |
-| Installer (MSIX), code signing | ⬜ |
+| Tray icon, per-device window geometry | ✅ |
+| MSIX package (unsigned, `tools\build-msix.ps1`) | ✅ |
 
 Tested on: **HUAWEI Mate 40 Pro (OCE-AN10, HarmonyOS 4 / Android 12 base, SDK 31)**.
 
@@ -159,7 +159,7 @@ The apphost cannot find a runtime installed outside the default location. Launch
 - [x] Wireless debugging in the UI (one click; success depends on whether the router isolates clients)
 - [~] Slim down FFmpeg: unused `avformat` dropped (19 MB); going further needs a custom build
 - [x] First-frame watchdog and automatic reconnect
-- [ ] MSIX packaging and signing
+- [~] MSIX: unsigned package builds (86 MB); signing needs a certificate
 
 ## Technical notes
 

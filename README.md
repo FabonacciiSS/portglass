@@ -1,178 +1,152 @@
-# PortholeWin (working name)
+<div align="center">
 
-A Windows port of [Porthole](https://github.com/wangzan101/Porthole) — a native Android
-screen-mirroring and control app. Upstream is macOS-only (AppKit / VideoToolbox / Metal);
-this fork rebuilds the client for Windows.
+<img src="assets/icon-256.png" alt="PortholeWin 图标" width="128" height="128">
 
-> **Name is temporary.** The upstream is Apache-2.0, whose trademark clause does not allow
-> reusing the "Porthole" name or logo for a derived product. A new name will be picked
-> before the first public release. Protocol and design credit stays with Porthole and scrcpy.
+# PortholeWin
 
-## Status
+**把「iPhone 镜像」的体验搬到 Windows，用来操作安卓真机。**
 
-Early prototype. The wire protocol is validated end-to-end against a real device; no UI yet.
+在一台 Windows 电脑上开一个原生窗口，实时看到并操作通过 USB 连接的安卓手机。
 
-| Piece | State |
+<a href="LICENSE"><img src="https://img.shields.io/badge/%E5%BC%80%E6%BA%90-Apache_2.0-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Apache 2.0"></a> <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows_10%2F11-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Windows 10/11"> <img src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-.NET_8-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt=".NET 8"> <img src="https://img.shields.io/badge/%E7%8A%B6%E6%80%81-%E5%8E%9F%E5%9E%8B-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="原型阶段">
+
+<sub>非官方 Windows 移植，与上游 Porthole 无隶属关系</sub>
+
+中文版 · [English](README.en.md)
+
+</div>
+
+## 这是什么
+
+- **手机就在电脑上**：插上数据线，手机画面出现在一个原生窗口里，鼠标键盘直接操作，不用抬手去拿手机。
+- **真机，不是模拟器**：操作发生在你裤兜里那台手机上——它耗电、走它的网络、推它的通知。
+- **看得见的小字**：H.264 硬解/软解自己选，652×1440 的屏幕上连聊天界面小字都清楚。
+- **剪贴板能过去**：电脑上复制一段中文，窗口里按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 就粘到手机上。
+
+## 为什么单独做一个 Windows 版
+
+上游 [Porthole](https://github.com/wangzan101/Porthole) 是 macOS 原生应用，几乎全部构建在 Apple 专属框架上：
+
+| 上游用的 | Windows 上的现实 |
 |---|---|
-| adb push / reverse / server spawn | ✅ working (`tools/spike.py`) |
-| Video stream parsing (session / config / key / PTS) | ✅ working |
-| H.264 decode check via ffmpeg | ✅ working (652×1440, Constrained Baseline) |
-| C# protocol core (`VideoHeader`, `Scid`, `VideoStreamFramer`) | ✅ 31 unit tests green |
-| H.264 decode via libavcodec (D3D11VA + software) | ✅ 39/39 packets decoded from a real capture |
-| Live session in C# (push → reverse → spawn → handshake) | ✅ working against a real device |
-| Avalonia window showing live frames | ✅ MVP |
-| Input forwarding (touch, scroll, keys, back/home/recents, Ctrl+V paste) | ✅ verified on device |
-| Multi-device, wireless, tray, settings | ⬜ not started |
+| AppKit（窗口、菜单栏） | 没有，换 Avalonia |
+| VideoToolbox（硬解） | 没有，换 libavcodec / Media Foundation |
+| Metal（渲染） | 没有，换 D3D11 |
+| NSPasteboard（剪贴板） | 没有，换 Win32 剪贴板 |
 
-Verified against: **HUAWEI Mate 40 Pro (OCE-AN10), HarmonyOS 4 / Android 12 base (SDK 31)**,
-over USB on Windows 11.
+所以这不是「加一个 Windows 构建目标」，而是**重写客户端**。协议、手机端 `scrcpy-server`、连接流程与上游保持一致，UI 与解码链路全部重做。
 
-## Layout
+## 当前状态
 
-```
-src/            C# projects
-  PortholeWin.Core/      protocol: VideoHeader, Scid, VideoStreamFramer
-  PortholeWin.Adb/       adb wrapper, scrcpy server session (push/reverse/spawn/handshake)
-  PortholeWin.Media/     libavcodec decoder (D3D11VA + software), BGRA frames
-  PortholeWin.App/       Avalonia window showing the live mirror
-  PortholeWin.Probe/     console tool: replay a capture or stream live, no UI
-tests/          PortholeWin.Core.Tests (31 xunit tests)
-tools/          spike.py, driver helper, vendor fetcher, run-app.ps1
-docs/           protocol notes, decoding notes, Windows setup notes
-vendor/         adb.exe, scrcpy-server.jar, ffmpeg DLLs (gitignored, fetched by script)
-```
+这是一个**能跑起来的原型**，不是可发布的成品。
 
-## Quick start (protocol spike)
+| 能力 | 状态 |
+|---|---|
+| USB 连接、推包、反向隧道、拉起手机端服务 | ✅ |
+| 视频流解析（会话/配置/关键帧/PTS） | ✅ |
+| H.264 解码（libavcodec，软解 + D3D11VA） | ✅ |
+| 原生窗口实时显示（Avalonia + WriteableBitmap） | ✅ |
+| 鼠标点击/拖动/滚轮、键盘、返回/主页/多任务 | ✅ |
+| 剪贴板：电脑 → 手机 | ✅ |
+| 剪贴板：手机 → 电脑 | ⬜ |
+| 多设备、无线调试、托盘、设置持久化 | ⬜ |
+| 安装包（MSIX / 安装器）、代码签名 | ⬜ |
 
-Requires Python 3.10+, an authorized USB device, and ffmpeg on PATH.
+已实测机型：**HUAWEI Mate 40 Pro（OCE-AN10，HarmonyOS 4 / Android 12 基底，SDK 31）**。
 
-```powershell
-.\tools\fetch-vendor.ps1          # downloads adb + scrcpy-server 5.0.1 into vendor/
-python tools\spike.py --seconds 8
-```
+## 快捷键
 
-Expected output:
+| 操作 | 效果 |
+|---|---|
+| 左键点击 / 拖动 | 点击 / 滑动 |
+| 右键 | 返回 |
+| 中键 | 主页 |
+| 滚轮 | 上下滚动 |
+| <kbd>Ctrl</kbd>+<kbd>V</kbd> | 把电脑剪贴板粘贴到手机（中文只能靠这条） |
+| 窗口底部 <kbd>‹</kbd> <kbd>⌂</kbd> <kbd>▢</kbd> | 返回 / 主页 / 多任务 |
 
-```
-设备    HUAWEI OCE-AN10  Android/HarmonyOS 12 (SDK 31)  arm64-v8a
-5/6 等待视频/控制通道 …
-      设备名='OCE-AN10'  codec=h264
-6/6 采集 8s 视频流 …
-      session packet: 652x1440
-解码验证  成功，产出 3 帧
-```
+## 环境要求
 
-## Run the app
+- Windows 10 1809 以上（Windows 11 实测）
+- 一台开了「USB 调试」并授权过本机的安卓手机（Android 5.0+，HarmonyOS 4 可用）
+- 构建需要 .NET 8 SDK；运行发布版不需要装 .NET
+
+## 构建与运行
 
 ```powershell
-.\tools\fetch-vendor.ps1          # adb + scrcpy-server
-# FFmpeg shared DLLs go to vendor\ffmpeg\bin (see docs/decoding.md)
-.\tools\run-app.ps1               # builds and launches the Avalonia window
+.\tools\fetch-vendor.ps1    # 下载 adb 与 scrcpy-server 5.0.1 到 vendor\
+.\tools\run-app.ps1         # 构建并启动窗口
 ```
 
-Plug in a phone with USB debugging authorized; the window connects to the first online
-device and starts mirroring.
-
-## Package a build
+打包成不依赖 .NET 的目录（约 230 MB）：
 
 ```powershell
 .\tools\publish.ps1 -Zip
 ```
 
-Produces `publish\PortholeWin\` (~230 MB, self-contained — no .NET install needed) and
-`publish\PortholeWin-win-x64.zip` (~99 MB). The script copies `vendor\` next to the exe,
-because the app resolves adb, the scrcpy jar and the FFmpeg DLLs relative to its own
-directory.
+FFmpeg 共享库需要放到 `vendor\ffmpeg\bin`，具体版本见 [docs/decoding.md](docs/decoding.md)。
 
-## Icon
+## 常见问题
 
-`assets\app.ico` (7 sizes, 16-256) is generated from code by `tools\make-icon.ps1` and
-embedded both in the exe and in the window chrome.
+**`adb devices` 是空的，但设备管理器里「ADB 接口」正常？**
 
-The mark is drawn from primitives: a black disc with eight white dots on its band, a black
-phone, and a ring on the screen (the porthole). It is a code rebuild of the concept in
-`C:\Users\SSS\Downloads\Win-Andriod.png`, not a downscale of that bitmap — the eight dots
-are 0.055 of the canvas, i.e. under one pixel at 16 px, and the screen ring's stroke goes
-sub-pixel too. Below 32 px the generator therefore drops the dots and the ring and keeps
-only the disc plus the phone silhouette, which is what actually reads in a taskbar.
+部分 OEM（华为/HarmonyOS 已确认）没有注册 adb 认的那个设备接口 GUID，Windows 用通用 WinUSB 驱动接管后就「看得见设备、adb 看不见」。跑一次 `tools\fix-adb-driver.ps1` 即可。详见 [docs/windows-setup.md](docs/windows-setup.md)。
 
-It is **not** the upstream Porthole logo. Apache-2.0 covers source code, not trademarks;
-reusing the name or logo of the original project is not permitted, and sharing an icon
-between two implementations would also mislead users.
+**能不能不插线？**
 
-To use a different bitmap instead, convert it with:
+可以。先插一次线执行 `adb tcpip 5555`，之后同一网络下 `adb connect <手机IP>:5555`。跨网络需要 Tailscale 这类组网，方案对比见 [docs/windows-setup.md](docs/windows-setup.md)。
 
-```powershell
-.\tools\png-to-ico.ps1 -Source path\to\art.png -Destination assets\app.ico
-```
+**为什么硬解反而更慢？**
 
-The converter resamples per size (a 2048 px source scaled straight to 16 px turns to mush)
-and keeps alpha.
+因为当前是把像素读回 CPU 再画到 `WriteableBitmap`，`av_hwframe_transfer_data` 的搬运成本超过了硬解省下的时间。实测软解 3.8 ms/帧、D3D11VA 8.6 ms/帧，所以默认走软解。等渲染改成零拷贝采样 D3D11 纹理后，硬解才会真正占优。
 
-Useful environment variables:
+**`PortholeWin.exe` 提示「You must install .NET」？**
 
-| Variable | Effect |
-|---|---|
-| `PORTHOLE_HW=1` | use D3D11VA hardware decoding (slower while frames are read back to the CPU) |
-| `PORTHOLE_SNAPSHOT=path.png` | render the window to a PNG two seconds after the first frame |
-| `PORTHOLE_ADB` | explicit adb.exe path |
-| `PORTHOLE_FFMPEG` | directory containing avcodec-*.dll |
+SDK 装在非默认目录时 apphost 找不到运行时。用 `tools\run-app.ps1` 启动，或设 `DOTNET_ROOT`；发布版自带运行时，无此问题。
 
-Headless check without the UI:
+## 路线图
 
-```powershell
-dotnet run --project src\PortholeWin.Probe -- --live --seconds 6 --frames 3
-dotnet run --project src\PortholeWin.Probe -- --live --send-key back --seconds 2
-dotnet run --project src\PortholeWin.Probe -- --live --tap 348,894 --seconds 2
-```
+- [ ] 剪贴板双向（解析手机端推送的消息）
+- [ ] 多设备：一台一个窗口，控制台统一管理
+- [ ] 无线调试接入 UI
+- [ ] 精简 FFmpeg（去掉未使用的 `avformat`，裁减编解码器，安装包 230 MB → ~120 MB）
+- [ ] 首帧看门狗、断线自动重连
+- [ ] MSIX 打包与签名
 
-## Controls
+## 技术细节
 
-| Input | Sent to the device |
-|---|---|
-| Left click / drag | `INJECT_TOUCH_EVENT` (down / move / up) |
-| Right click | `KEYCODE_BACK` |
-| Middle click | `KEYCODE_HOME` |
-| Wheel | `INJECT_SCROLL_EVENT` |
-| Text keys | `INJECT_KEYCODE` with Shift/Ctrl/Alt/Meta translated to meta state |
-| Ctrl+V | `SET_CLIPBOARD` with `paste=true` — the only practical way to type Chinese |
-| Bottom-left buttons | back / home / recents |
-
-Clicks that land on the letterbox bars are ignored rather than clamped to the edge, so you
-cannot accidentally tap the phone by clicking outside the picture.
-
-## Architecture
+### 实现原理
 
 ```
-video socket ──► VideoStreamFramer ──► FfmpegVideoDecoder ──► DecodedFrame (BGRA)
-                                                                    │
-                                                          WriteableBitmap (UI thread)
-control socket ◄── ControlMessageWriter ◄── mouse/keyboard/buttons ─┘
+adb push scrcpy-server.jar → adb reverse → app_process 启动手机端服务
+        │                                          │
+        ├── 视频 socket ──► 12 字节帧头解析 ──► libavcodec 解码 ──► BGRA ──► WriteableBitmap
+        │
+        └── 控制 socket ◄── 触摸 / 按键 / 滚动 / 剪贴板（大端二进制协议）
 ```
 
-## Windows setup
+协议逐字节记录在 [docs/protocol-notes.md](docs/protocol-notes.md)，解码实测数据在 [docs/decoding.md](docs/decoding.md)，Windows 环境坑位在 [docs/windows-setup.md](docs/windows-setup.md)。
 
-Two things bite on Windows and are not obvious:
+### 源码与结构
 
-1. **Devices bound to the generic `winusb.inf` driver are invisible to adb.** adb only
-   enumerates the device interface GUID `{F72FE0D4-CBCB-407d-8814-9ED673D0DD6B}`. Some OEM
-   builds (Huawei/HarmonyOS confirmed) do not advertise it, so `adb devices` stays empty
-   even though Device Manager shows a healthy "ADB Interface".
-   Fix: `tools\fix-adb-driver.ps1` (adds the GUID, restarts the device node).
-   See `docs/windows-setup.md`.
+```
+src/PortholeWin.Core/   协议：帧头、scid、控制消息、坐标换算
+src/PortholeWin.Adb/    adb 封装、scrcpy 会话（推送/反向/握手/清理）
+src/PortholeWin.Media/  libavcodec 解码，BGRA 输出
+src/PortholeWin.App/    Avalonia 窗口
+src/PortholeWin.Probe/  命令行工具：回放抓包或实时串流
+tests/                  62 个单元测试
+tools/                  spike、驱动修复、图标生成、打包
+```
 
-2. **Wireless debugging is not always available.** `adb tcpip 5555` needs one USB session
-   first; Android 11+ pairing is missing on some EMUI builds. Details in the same doc.
+### 参与贡献
 
-## Roadmap
+欢迎 issue 和 PR。提交前请确保 `dotnet test` 全绿——协议层有逐字节断言，改动很容易被发现。
 
-1. C# protocol core (`VideoStreamParser`, `ControlMessage`, `HidKeymap`, `CoordinateMapper`)
-   ported from Porthole's Swift `PortholeCore`, with unit tests.
-2. Avalonia window + FFmpeg (D3D11VA) decode + D3D11 render.
-3. Input forwarding (touch, scroll, keyboard, clipboard).
-4. Multi-device, reconnect state machine, first-frame watchdog.
-5. Wireless (`adb connect`), tray, settings, MSIX packaging.
+## 许可
 
-## License
+[Apache-2.0](LICENSE)，与上游一致。
 
-Apache-2.0, inherited from upstream. See `LICENSE`.
+**关于名称与图标**：Apache-2.0 授权代码，不授权商标。本项目不使用上游的「Porthole」名称与 Logo；图标是按独立概念重新绘制的。`PortholeWin` 目前是**临时名称**，公开发布前会更换。
+
+**致谢**：[Porthole](https://github.com/wangzan101/Porthole)（协议与设计参考）、[scrcpy](https://github.com/Genymobile/scrcpy)（手机端服务与协议）、[FFmpeg](https://ffmpeg.org/)、[Avalonia](https://avaloniaui.net/)。

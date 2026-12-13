@@ -1,0 +1,173 @@
+<div align="center">
+
+<img src="assets/icon-256.png" alt="PortholeWin icon" width="128" height="128">
+
+# PortholeWin
+
+**iPhone Mirroring, but for Android on Windows.**
+
+A native window that shows your USB-connected Android phone, live, and lets you use it with
+your mouse and keyboard.
+
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Apache 2.0"></a> <img src="https://img.shields.io/badge/platform-Windows_10%2F11-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Windows 10/11"> <img src="https://img.shields.io/badge/runtime-.NET_8-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt=".NET 8"> <img src="https://img.shields.io/badge/status-prototype-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="prototype">
+
+<sub>Unofficial Windows port, not affiliated with the upstream Porthole project</sub>
+
+[中文](README.md) · English
+
+</div>
+
+## What it is
+
+- **Your phone, on your desktop.** Plug in a cable, the screen shows up in a native window,
+  and you drive it with the mouse and keyboard instead of picking it up.
+- **A real device, not an emulator.** Every tap happens on the phone in your pocket — it
+  uses its own battery, its own network, its own notifications.
+- **Small text stays readable.** 652×1440 at 60 fps, with software or D3D11VA decoding.
+- **Clipboard goes across.** Copy Chinese on the PC, press <kbd>Ctrl</kbd>+<kbd>V</kbd> in the
+  window, and it lands on the phone.
+
+## Why a separate Windows version
+
+The upstream [Porthole](https://github.com/wangzan101/Porthole) is a macOS-native app built
+almost entirely on Apple frameworks:
+
+| Upstream | On Windows |
+|---|---|
+| AppKit (windows, menus) | replaced with Avalonia |
+| VideoToolbox (hardware decode) | replaced with libavcodec / Media Foundation |
+| Metal (rendering) | replaced with D3D11 |
+| NSPasteboard (clipboard) | replaced with Win32 clipboard |
+
+So this is not "add a Windows target" — it is a rewritten client. The protocol, the
+on-device `scrcpy-server` and the connection flow match upstream; the UI and decode path are
+new.
+
+## Status
+
+A working prototype, not a shippable product.
+
+| Capability | State |
+|---|---|
+| USB connect, push, reverse tunnel, spawn server | ✅ |
+| Stream parsing (session / config / keyframe / PTS) | ✅ |
+| H.264 decode (libavcodec, software + D3D11VA) | ✅ |
+| Live native window (Avalonia + WriteableBitmap) | ✅ |
+| Mouse, keyboard, back/home/recents | ✅ |
+| Clipboard: PC → phone | ✅ |
+| Clipboard: phone → PC | ⬜ |
+| Multi-device, wireless, tray, persisted settings | ⬜ |
+| Installer (MSIX), code signing | ⬜ |
+
+Tested on: **HUAWEI Mate 40 Pro (OCE-AN10, HarmonyOS 4 / Android 12 base, SDK 31)**.
+
+## Controls
+
+| Input | Effect |
+|---|---|
+| Left click / drag | tap / swipe |
+| Right click | back |
+| Middle click | home |
+| Wheel | scroll |
+| <kbd>Ctrl</kbd>+<kbd>V</kbd> | paste the PC clipboard into the phone |
+| Bottom <kbd>‹</kbd> <kbd>⌂</kbd> <kbd>▢</kbd> | back / home / recents |
+
+## Requirements
+
+- Windows 10 1809+ (tested on Windows 11)
+- An Android phone with USB debugging enabled and this computer authorized (Android 5.0+;
+  HarmonyOS 4 works)
+- .NET 8 SDK to build; the published build needs no runtime installed
+
+## Build and run
+
+```powershell
+.\tools\fetch-vendor.ps1    # adb + scrcpy-server 5.0.1 into vendor\
+.\tools\run-app.ps1         # build and launch
+```
+
+Self-contained build (~230 MB) with an optional zip:
+
+```powershell
+.\tools\publish.ps1 -Zip
+```
+
+The FFmpeg shared libraries go into `vendor\ffmpeg\bin`; see [docs/decoding.md](docs/decoding.md).
+
+## Troubleshooting
+
+**`adb devices` is empty although Device Manager shows a healthy "ADB Interface"?**
+
+Some OEM builds (Huawei/HarmonyOS confirmed) do not advertise the device interface GUID adb
+looks for, so Windows binds the generic WinUSB driver and the device becomes invisible to adb.
+Run `tools\fix-adb-driver.ps1` once. Details in [docs/windows-setup.md](docs/windows-setup.md).
+
+**Can it work without a cable?**
+
+Yes: `adb tcpip 5555` once over USB, then `adb connect <phone-ip>:5555` on the same network.
+Across networks you need an overlay network such as Tailscale — options compared in
+[docs/windows-setup.md](docs/windows-setup.md).
+
+**Why is hardware decoding slower than software here?**
+
+Because frames are read back to the CPU for `WriteableBitmap`, and
+`av_hwframe_transfer_data` costs more than decoding a 652×1440 frame in software. Measured
+3.8 ms/frame software vs 8.6 ms/frame with D3D11VA, so software is the default. Hardware only
+wins once rendering samples the D3D11 texture directly, without a readback.
+
+**`PortholeWin.exe` says "You must install .NET"?**
+
+The apphost cannot find a runtime installed outside the default location. Launch through
+`tools\run-app.ps1` or set `DOTNET_ROOT`; published builds bundle the runtime.
+
+## Roadmap
+
+- [ ] Clipboard in both directions
+- [ ] Multi-device: one window per phone, a console to manage them
+- [ ] Wireless debugging in the UI
+- [ ] Slim down FFmpeg (drop unused `avformat`, trim codecs: 230 MB → ~120 MB)
+- [ ] First-frame watchdog and automatic reconnect
+- [ ] MSIX packaging and signing
+
+## Technical notes
+
+```
+adb push scrcpy-server.jar -> adb reverse -> app_process starts the device server
+        |
+        +-- video socket ----> 12-byte header parser -> libavcodec -> BGRA -> WriteableBitmap
+        |
+        +-- control socket <--- touch / keys / scroll / clipboard (big-endian binary)
+```
+
+- Protocol, byte by byte: [docs/protocol-notes.md](docs/protocol-notes.md)
+- Decode measurements and FFmpeg ABI notes: [docs/decoding.md](docs/decoding.md)
+- Windows driver and wireless quirks: [docs/windows-setup.md](docs/windows-setup.md)
+
+Layout:
+
+```
+src/PortholeWin.Core/   protocol: headers, scid, control messages, coordinate mapping
+src/PortholeWin.Adb/    adb wrapper and scrcpy session (push / reverse / handshake / cleanup)
+src/PortholeWin.Media/  libavcodec decoder producing BGRA
+src/PortholeWin.App/    Avalonia window
+src/PortholeWin.Probe/  CLI: replay a capture or stream live
+tests/                  62 unit tests
+tools/                  spike, driver fix, icon generator, packaging
+```
+
+## Contributing
+
+Issues and pull requests are welcome. Please make sure `dotnet test` is green — the protocol
+layer asserts exact bytes, so regressions surface quickly.
+
+## License
+
+[Apache-2.0](LICENSE), same as upstream.
+
+**On the name and icon:** Apache-2.0 licenses code, not trademarks. This project does not use
+the upstream "Porthole" name or logo; the icon is an independent drawing. `PortholeWin` is a
+temporary name and will change before the first public release.
+
+**Credits:** [Porthole](https://github.com/wangzan101/Porthole) (protocol and design
+reference), [scrcpy](https://github.com/Genymobile/scrcpy) (device server and protocol),
+[FFmpeg](https://ffmpeg.org/), [Avalonia](https://avaloniaui.net/).

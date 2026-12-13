@@ -1,0 +1,46 @@
+Portglass
+=========
+Copyright 2026 Portglass contributors
+
+This product is a Windows client for the scrcpy protocol.
+
+It is an unofficial port inspired by Porthole
+(https://github.com/wangzan101/Porthole), Copyright wangzan101, licensed under the
+Apache License, Version 2.0.
+
+The wire protocol, the connection lifecycle (push, reverse tunnel, server spawn,
+handshake), and several design decisions were derived from that project. The Windows
+client - windowing, decoding, rendering, input mapping, packaging - is an independent
+implementation.
+
+Third-party components
+----------------------
+
+scrcpy / scrcpy-server
+  https://github.com/Genymobile/scrcpy
+  Apache License 2.0
+  The on-device server binary is redistributed unmodified (pinned to 5.0.1); the protocol
+  implemented here is scrcpy's.
+
+FFmpeg (libavcodec, libavutil, libswscale, libswresample, libavformat)
+  https://ffmpeg.org
+  LGPL 2.1+ (the shared build used here is the LGPL variant)
+  Used for H.264 decoding and pixel format conversion.
+
+Avalonia
+  https://avaloniaui.net
+  MIT License
+  UI framework.
+
+Android Debug Bridge (adb)
+  https://developer.android.com/tools/adb
+  Apache License 2.0
+  Redistributed unmodified with AdbWinApi.dll and AdbWinUsbApi.dll.
+
+Trademarks
+----------
+
+"Porthole" and its logo are the property of the Porthole project. This project does not use
+that name or that logo, and is not affiliated with or endorsed by it.
+
+"Android" is a trademark of Google LLC. "Windows" is a trademark of Microsoft Corporation.

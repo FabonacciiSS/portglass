@@ -1,11 +1,11 @@
 #requires -Version 5.1
 $ErrorActionPreference = 'Continue'
-$log = 'D:\personal agents\porthole-win\tools\fix-adb-driver.log'
+$log = 'D:\personal agents\portglass\tools\fix-adb-driver.log'
 "=== start $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" | Out-File $log -Encoding utf8
 
 function W($m) { $m | Out-File $log -Append -Encoding utf8 }
 
-$adb = 'D:\personal agents\porthole-win\vendor\adb.exe'
+$adb = 'D:\personal agents\portglass\vendor\adb.exe'
 $guid = '{F72FE0D4-CBCB-407d-8814-9ED673D0DD6B}'
 
 $dev = Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |

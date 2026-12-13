@@ -10,7 +10,7 @@
 | Output | BGRA | what `DXGI_FORMAT_B8G8R8A8_UNORM` and Avalonia `WriteableBitmap` expect |
 
 DLLs live in `vendor/ffmpeg/bin` (gitignored, fetched separately). The decoder resolves them
-by walking up from the executable looking for `vendor/ffmpeg/bin`, or via `PORTHOLE_FFMPEG`.
+by walking up from the executable looking for `vendor/ffmpeg/bin`, or via `PORTGLASS_FFMPEG`.
 
 ## Verified
 
@@ -50,12 +50,12 @@ when the frame is **never** read back — i.e. the renderer samples the D3D11 te
   manage. 3.8 ms/frame leaves plenty of headroom for a 60 fps UI thread budget.
 - **The Avalonia app therefore defaults to software decoding.** Measured live in the window:
   `652×1440 · 13.0 fps · 解码 5.8 ms/包` with software vs `12.3 ms/包` with D3D11VA.
-  Set `PORTHOLE_HW=1` to force the hardware path for experiments.
+  Set `PORTGLASS_HW=1` to force the hardware path for experiments.
 - **Later: zero-copy D3D11 render.** Keep the `AVFrame`'s `ID3D11Texture2D` (in
   `frame->data[0]`, index in `data[1]`), hand it to the compositor, skip BGRA entirely.
   That is where the 8.57 ms disappears.
 
-The `--software` flag on `PortholeWin.Probe` exists to reproduce both measurements.
+The `--software` flag on `Portglass.Probe` exists to reproduce both measurements.
 
 ## Gotchas hit while building this
 

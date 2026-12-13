@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Porthole-Win 协议验证 spike。
+"""Portglass 协议验证 spike。
 
 不依赖 UI，只验证一条链路是否在目标手机上跑得通：
     adb push -> 本地监听 -> adb reverse -> spawn scrcpy-server -> accept

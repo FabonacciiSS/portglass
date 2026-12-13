@@ -3,7 +3,7 @@
 #   .\tools\run-app.ps1
 #
 # Why this exists: if the .NET SDK lives in tools\dotnet\sdk instead of the default
-# C:\Program Files\dotnet, the generated apphost (PortholeWin.exe) cannot locate the runtime
+# C:\Program Files\dotnet, the generated apphost (Portglass.exe) cannot locate the runtime
 # and dies with "You must install .NET to run this application". Setting DOTNET_ROOT fixes it
 # without touching the machine-wide environment.
 
@@ -22,8 +22,8 @@ if (Test-Path (Join-Path $localSdk 'dotnet.exe')) {
     $env:PATH = "$localSdk;$env:PATH"
 }
 
-$project = Join-Path $root 'src\PortholeWin.App\PortholeWin.App.csproj'
-$exe = Join-Path $root 'src\PortholeWin.App\bin\Debug\net8.0\PortholeWin.exe'
+$project = Join-Path $root 'src\Portglass.App\Portglass.App.csproj'
+$exe = Join-Path $root 'src\Portglass.App\bin\Debug\net8.0\Portglass.exe'
 
 if (-not $NoBuild) {
     & dotnet build $project --nologo -v q
@@ -33,9 +33,9 @@ if (-not $NoBuild) {
 if (-not (Test-Path $exe)) { throw "not built: $exe" }
 
 if ($Snapshot) {
-    $env:PORTHOLE_SNAPSHOT = [System.IO.Path]::GetFullPath($Snapshot)
-    Write-Host "snapshot will be written to $env:PORTHOLE_SNAPSHOT"
+    $env:PORTGLASS_SNAPSHOT = [System.IO.Path]::GetFullPath($Snapshot)
+    Write-Host "snapshot will be written to $env:PORTGLASS_SNAPSHOT"
 }
 
-Write-Host 'launching PortholeWin ...'
+Write-Host 'launching Portglass ...'
 Start-Process -FilePath $exe -WorkingDirectory $root

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/icon-256.png" alt="PortholeWin icon" width="128" height="128">
+<img src="assets/icon-256.png" alt="Portglass icon" width="128" height="128">
 
-# PortholeWin
+# Portglass
 
 **iPhone Mirroring, but for Android on Windows.**
 
@@ -115,7 +115,7 @@ Because frames are read back to the CPU for `WriteableBitmap`, and
 3.8 ms/frame software vs 8.6 ms/frame with D3D11VA, so software is the default. Hardware only
 wins once rendering samples the D3D11 texture directly, without a readback.
 
-**`PortholeWin.exe` says "You must install .NET"?**
+**`Portglass.exe` says "You must install .NET"?**
 
 The apphost cannot find a runtime installed outside the default location. Launch through
 `tools\run-app.ps1` or set `DOTNET_ROOT`; published builds bundle the runtime.
@@ -146,11 +146,11 @@ adb push scrcpy-server.jar -> adb reverse -> app_process starts the device serve
 Layout:
 
 ```
-src/PortholeWin.Core/   protocol: headers, scid, control messages, coordinate mapping
-src/PortholeWin.Adb/    adb wrapper and scrcpy session (push / reverse / handshake / cleanup)
-src/PortholeWin.Media/  libavcodec decoder producing BGRA
-src/PortholeWin.App/    Avalonia window
-src/PortholeWin.Probe/  CLI: replay a capture or stream live
+src/Portglass.Core/   protocol: headers, scid, control messages, coordinate mapping
+src/Portglass.Adb/    adb wrapper and scrcpy session (push / reverse / handshake / cleanup)
+src/Portglass.Media/  libavcodec decoder producing BGRA
+src/Portglass.App/    Avalonia window
+src/Portglass.Probe/  CLI: replay a capture or stream live
 tests/                  62 unit tests
 tools/                  spike, driver fix, icon generator, packaging
 ```
@@ -160,14 +160,24 @@ tools/                  spike, driver fix, icon generator, packaging
 Issues and pull requests are welcome. Please make sure `dotnet test` is green — the protocol
 layer asserts exact bytes, so regressions surface quickly.
 
+## The name
+
+**Portglass** — the glass in a porthole.
+
+The upstream project is called Porthole, the round window in a ship's hull. This Windows
+client takes the glass from the same window: same idea, same framing, a different screen.
+The icon follows the metaphor — a riveted porthole ring, a phone inside it, and another
+round window on that phone's screen.
+
 ## License
 
-[Apache-2.0](LICENSE), same as upstream.
+[Apache-2.0](LICENSE), same as upstream. Third-party components and attribution are listed
+in [NOTICE](NOTICE).
 
 **On the name and icon:** Apache-2.0 licenses code, not trademarks. This project does not use
-the upstream "Porthole" name or logo; the icon is an independent drawing. `PortholeWin` is a
-temporary name and will change before the first public release.
+the upstream "Porthole" name or logo; the icon is an independent drawing. It is not
+affiliated with or endorsed by the upstream project.
 
-**Credits:** [Porthole](https://github.com/wangzan101/Porthole) (protocol and design
-reference), [scrcpy](https://github.com/Genymobile/scrcpy) (device server and protocol),
-[FFmpeg](https://ffmpeg.org/), [Avalonia](https://avaloniaui.net/).
+**Credits:** [Porthole](https://github.com/wangzan101/Porthole) (protocol, connection
+lifecycle and design reference), [scrcpy](https://github.com/Genymobile/scrcpy) (device
+server and protocol), [FFmpeg](https://ffmpeg.org/), [Avalonia](https://avaloniaui.net/).

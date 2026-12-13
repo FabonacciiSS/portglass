@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/icon-256.png" alt="PortholeWin 图标" width="128" height="128">
+<img src="assets/icon-256.png" alt="Portglass 图标" width="128" height="128">
 
-# PortholeWin
+# Portglass
 
 **把「iPhone 镜像」的体验搬到 Windows，用来操作安卓真机。**
 
@@ -100,7 +100,7 @@ FFmpeg 共享库需要放到 `vendor\ffmpeg\bin`，具体版本见 [docs/decodin
 
 因为当前是把像素读回 CPU 再画到 `WriteableBitmap`，`av_hwframe_transfer_data` 的搬运成本超过了硬解省下的时间。实测软解 3.8 ms/帧、D3D11VA 8.6 ms/帧，所以默认走软解。等渲染改成零拷贝采样 D3D11 纹理后，硬解才会真正占优。
 
-**`PortholeWin.exe` 提示「You must install .NET」？**
+**`Portglass.exe` 提示「You must install .NET」？**
 
 SDK 装在非默认目录时 apphost 找不到运行时。用 `tools\run-app.ps1` 启动，或设 `DOTNET_ROOT`；发布版自带运行时，无此问题。
 
@@ -130,11 +130,11 @@ adb push scrcpy-server.jar → adb reverse → app_process 启动手机端服务
 ### 源码与结构
 
 ```
-src/PortholeWin.Core/   协议：帧头、scid、控制消息、坐标换算
-src/PortholeWin.Adb/    adb 封装、scrcpy 会话（推送/反向/握手/清理）
-src/PortholeWin.Media/  libavcodec 解码，BGRA 输出
-src/PortholeWin.App/    Avalonia 窗口
-src/PortholeWin.Probe/  命令行工具：回放抓包或实时串流
+src/Portglass.Core/   协议：帧头、scid、控制消息、坐标换算
+src/Portglass.Adb/    adb 封装、scrcpy 会话（推送/反向/握手/清理）
+src/Portglass.Media/  libavcodec 解码，BGRA 输出
+src/Portglass.App/    Avalonia 窗口
+src/Portglass.Probe/  命令行工具：回放抓包或实时串流
 tests/                  62 个单元测试
 tools/                  spike、驱动修复、图标生成、打包
 ```
@@ -143,10 +143,16 @@ tools/                  spike、驱动修复、图标生成、打包
 
 欢迎 issue 和 PR。提交前请确保 `dotnet test` 全绿——协议层有逐字节断言，改动很容易被发现。
 
+## 名称
+
+**Portglass** = 舷窗玻璃（porthole glass）。
+
+上游叫 Porthole（船舱上的圆形舷窗），这个 Windows 客户端取「同一扇窗上的玻璃」之意：同一个意象、同一个视角，只是换了一块屏幕。图标也延续了这个隐喻——外圈是带铆钉的舷窗环，中间是手机，屏幕里仍是一扇圆窗。
+
 ## 许可
 
-[Apache-2.0](LICENSE)，与上游一致。
+[Apache-2.0](LICENSE)，与上游一致。第三方组件与出处声明见 [NOTICE](NOTICE)。
 
-**关于名称与图标**：Apache-2.0 授权代码，不授权商标。本项目不使用上游的「Porthole」名称与 Logo；图标是按独立概念重新绘制的。`PortholeWin` 目前是**临时名称**，公开发布前会更换。
+**关于名称与图标**：Apache-2.0 授权代码，不授权商标。本项目不使用上游的「Porthole」名称与 Logo，图标也是按独立概念重新绘制的，与上游无隶属关系。
 
-**致谢**：[Porthole](https://github.com/wangzan101/Porthole)（协议与设计参考）、[scrcpy](https://github.com/Genymobile/scrcpy)（手机端服务与协议）、[FFmpeg](https://ffmpeg.org/)、[Avalonia](https://avaloniaui.net/)。
+**致谢**：[Porthole](https://github.com/wangzan101/Porthole)（协议、连接流程与设计参考）、[scrcpy](https://github.com/Genymobile/scrcpy)（手机端服务与协议）、[FFmpeg](https://ffmpeg.org/)、[Avalonia](https://avaloniaui.net/)。

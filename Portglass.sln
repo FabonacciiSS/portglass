@@ -1,0 +1,64 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{26DF4CA3-D3B3-48EF-AB9B-73BDF1E4AECA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Portglass.Core", "src\Portglass.Core\Portglass.Core.csproj", "{05513082-E78F-471C-A35E-6357CBE4BAD9}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{C94ECDCF-2F85-4314-BC28-8A764B904747}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Portglass.Core.Tests", "tests\Portglass.Core.Tests\Portglass.Core.Tests.csproj", "{B37B7811-EF97-4430-8BF9-152F9652341B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Portglass.Media", "src\Portglass.Media\Portglass.Media.csproj", "{CEEF8807-1D23-4FAE-B6E1-64583F16D877}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Portglass.Probe", "src\Portglass.Probe\Portglass.Probe.csproj", "{B54622DB-1634-477F-B275-E3A06E965291}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Portglass.Adb", "src\Portglass.Adb\Portglass.Adb.csproj", "{BF79455D-3287-4AB9-89F0-56D9554C1419}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Portglass.App", "src\Portglass.App\Portglass.App.csproj", "{681955F2-1137-4FF6-AD53-ADA9946562D5}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{05513082-E78F-471C-A35E-6357CBE4BAD9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{05513082-E78F-471C-A35E-6357CBE4BAD9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{05513082-E78F-471C-A35E-6357CBE4BAD9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{05513082-E78F-471C-A35E-6357CBE4BAD9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B37B7811-EF97-4430-8BF9-152F9652341B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B37B7811-EF97-4430-8BF9-152F9652341B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B37B7811-EF97-4430-8BF9-152F9652341B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B37B7811-EF97-4430-8BF9-152F9652341B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B54622DB-1634-477F-B275-E3A06E965291}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B54622DB-1634-477F-B275-E3A06E965291}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B54622DB-1634-477F-B275-E3A06E965291}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B54622DB-1634-477F-B275-E3A06E965291}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BF79455D-3287-4AB9-89F0-56D9554C1419}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BF79455D-3287-4AB9-89F0-56D9554C1419}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BF79455D-3287-4AB9-89F0-56D9554C1419}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BF79455D-3287-4AB9-89F0-56D9554C1419}.Release|Any CPU.Build.0 = Release|Any CPU
+		{681955F2-1137-4FF6-AD53-ADA9946562D5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{681955F2-1137-4FF6-AD53-ADA9946562D5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{681955F2-1137-4FF6-AD53-ADA9946562D5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{681955F2-1137-4FF6-AD53-ADA9946562D5}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{05513082-E78F-471C-A35E-6357CBE4BAD9} = {26DF4CA3-D3B3-48EF-AB9B-73BDF1E4AECA}
+		{B37B7811-EF97-4430-8BF9-152F9652341B} = {C94ECDCF-2F85-4314-BC28-8A764B904747}
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877} = {26DF4CA3-D3B3-48EF-AB9B-73BDF1E4AECA}
+		{B54622DB-1634-477F-B275-E3A06E965291} = {26DF4CA3-D3B3-48EF-AB9B-73BDF1E4AECA}
+		{BF79455D-3287-4AB9-89F0-56D9554C1419} = {26DF4CA3-D3B3-48EF-AB9B-73BDF1E4AECA}
+		{681955F2-1137-4FF6-AD53-ADA9946562D5} = {26DF4CA3-D3B3-48EF-AB9B-73BDF1E4AECA}
+	EndGlobalSection
+EndGlobal

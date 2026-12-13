@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ApplyWindowIcon();
 
         _controller.FrameDecoded += OnFrameDecoded;
         _controller.StatusChanged += OnStatusChanged;
@@ -43,6 +44,18 @@ public partial class MainWindow : Window
     }
 
     private ControlMessageWriter? Control => _controller.Control;
+
+    private void ApplyWindowIcon()
+    {
+        try
+        {
+            Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://PortholeWin/assets/app.ico")));
+        }
+        catch
+        {
+            // An icon is cosmetic; never block startup on it.
+        }
+    }
 
     protected override async void OnOpened(EventArgs e)
     {

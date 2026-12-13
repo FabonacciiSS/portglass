@@ -29,6 +29,7 @@ tools/fix-adb-driver.log
 *.png
 *.jpg
 !docs/**/*.png
+!assets/**/*.png
 
 # Secrets
 .env

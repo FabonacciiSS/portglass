@@ -10,7 +10,12 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>PortholeWin.App</RootNamespace>
     <AssemblyName>PortholeWin</AssemblyName>
+    <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\..\assets\app.ico" Link="assets\app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />

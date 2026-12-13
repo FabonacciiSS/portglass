@@ -73,6 +73,28 @@ Expected output:
 Plug in a phone with USB debugging authorized; the window connects to the first online
 device and starts mirroring.
 
+## Package a build
+
+```powershell
+.\tools\publish.ps1 -Zip
+```
+
+Produces `publish\PortholeWin\` (~230 MB, self-contained — no .NET install needed) and
+`publish\PortholeWin-win-x64.zip` (~99 MB). The script copies `vendor\` next to the exe,
+because the app resolves adb, the scrcpy jar and the FFmpeg DLLs relative to its own
+directory.
+
+## Icon
+
+`assets\app.ico` (7 sizes, 16-256) is generated from code by `tools\make-icon.ps1` and
+embedded both in the exe and in the window chrome.
+
+It is **not** the upstream Porthole logo. Apache-2.0 covers source code, not trademarks;
+reusing the name or logo of the original project is not permitted, and sharing an icon
+between two different implementations would also mislead users. The mark is drawn from
+primitives — dark shell, light window, blue phone — which is a generic "phone in a window"
+idea rather than upstream artwork.
+
 Useful environment variables:
 
 | Variable | Effect |

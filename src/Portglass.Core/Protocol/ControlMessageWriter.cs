@@ -172,6 +172,13 @@ public sealed class ControlMessageWriter(Stream stream)
     public void RotateDevice() => Send([11]);
 
     /// <summary>
+    /// Asks the server to restart the encoder and emit a fresh keyframe. Used after the device
+    /// leaves the lock screen, where the captured surface may have been black and the encoder
+    /// idle.
+    /// </summary>
+    public void ResetVideo() => Send([17]);
+
+    /// <summary>
     /// Registers a virtual HID keyboard. Unlike INJECT_KEYCODE, UHID events come from a
     /// kernel HID device, so the lock screen accepts them - this is what makes typing a PIN
     /// from the PC possible (scrcpy's <c>--keyboard=uhid</c>).

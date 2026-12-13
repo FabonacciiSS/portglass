@@ -408,6 +408,21 @@ public sealed class MirrorController : IAsyncDisposable
                             if (wasLocked != _locked)
                             {
                                 AppLog.Info($"lock state changed: {_locked}");
+
+                                if (!_locked)
+                                {
+                                    // The keyguard surface is black and the encoder may have
+                                    // gone idle behind it; ask for a fresh keyframe so the
+                                    // mirror shows the unlocked screen immediately.
+                                    try
+                                    {
+                                        Control?.ResetVideo();
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        AppLog.Warn($"reset video failed: {ex.Message}");
+                                    }
+                                }
                             }
                         }
                     }

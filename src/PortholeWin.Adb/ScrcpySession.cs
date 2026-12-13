@@ -17,6 +17,9 @@ public sealed class ScrcpySession : IAsyncDisposable
     private readonly System.Diagnostics.Process _serverProcess;
     private readonly AdbClient _adb;
     private readonly StringBuilder _serverLog = new();
+    private readonly ControlMessageWriter? _control;
+    private readonly CancellationTokenSource _drainCts = new();
+    private readonly Task? _drainTask;
     private bool _disposed;
 
     private ScrcpySession(
@@ -41,7 +44,20 @@ public sealed class ScrcpySession : IAsyncDisposable
         Codec = codec;
         Options = options;
         _serverLog = serverLog;
+
+        if (controlClient is not null)
+        {
+            _control = new ControlMessageWriter(controlClient.GetStream());
+
+            // The device pushes messages (clipboard, acks) on the same socket. Nobody reads
+            // them today, but leaving them unread eventually blocks the device's writer, so
+            // drain continuously and throw the bytes away.
+            _drainTask = Task.Run(() => DrainControlAsync(controlClient, _drainCts.Token));
+        }
     }
+
+    /// <summary>Writes touch/key/clipboard events; <c>null</c> when no control socket exists.</summary>
+    public ControlMessageWriter? Control => _control;
 
     public string Serial { get; }
     public string DeviceName { get; }
@@ -176,8 +192,37 @@ public sealed class ScrcpySession : IAsyncDisposable
         return (name, codec);
     }
 
-    private static void CaptureOutput(System.Diagnostics.Process process, StringBuilder sink)
+    private static async Task DrainControlAsync(TcpClient client, CancellationToken cancellationToken)
     {
+        var buffer = new byte[4096];
+
+        try
+        {
+            Stream stream = client.GetStream();
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                int read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                if (read <= 0)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // normal shutdown
+        }
+        catch (ObjectDisposedException)
+        {
+            // socket closed under us
+        }
+        catch (IOException)
+        {
+            // device went away
+        }
+    }
+
+    private static void CaptureOutput(System.Diagnostics.Process process, StringBuilder sink)    {
         process.OutputDataReceived += (_, e) => Append(sink, e.Data);
         process.ErrorDataReceived += (_, e) => Append(sink, e.Data);
         process.BeginOutputReadLine();
@@ -234,6 +279,15 @@ public sealed class ScrcpySession : IAsyncDisposable
 
         try
         {
+            _drainCts.Cancel();
+        }
+        catch
+        {
+            // best effort
+        }
+
+        try
+        {
             _videoClient.Dispose();
             _controlClient?.Dispose();
         }
@@ -265,5 +319,19 @@ public sealed class ScrcpySession : IAsyncDisposable
         }
 
         _listener.Stop();
+
+        if (_drainTask is not null)
+        {
+            try
+            {
+                await _drainTask.ConfigureAwait(false);
+            }
+            catch
+            {
+                // already swallowed inside the loop
+            }
+        }
+
+        _drainCts.Dispose();
     }
 }

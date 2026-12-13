@@ -1,8 +1,13 @@
 using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using PortholeWin.Core;
+using PortholeWin.Core.Protocol;
 using PortholeWin.Media;
 
 namespace PortholeWin.App;
@@ -14,6 +19,8 @@ public partial class MainWindow : Window
     private DecodedFrame? _pending;
     private int _renderQueued;
     private int _snapshotTaken;
+    private bool _touchDown;
+    private long _clipboardSequence;
 
     public MainWindow()
     {
@@ -21,11 +28,26 @@ public partial class MainWindow : Window
 
         _controller.FrameDecoded += OnFrameDecoded;
         _controller.StatusChanged += OnStatusChanged;
+
+        VideoImage.PointerPressed += OnPointerPressed;
+        VideoImage.PointerMoved += OnPointerMoved;
+        VideoImage.PointerReleased += OnPointerReleased;
+        VideoImage.PointerWheelChanged += OnPointerWheelChanged;
+
+        AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, OnKeyUp, RoutingStrategies.Tunnel);
+
+        BackButton.Click += (_, _) => SendKey(AndroidKeycode.Back);
+        HomeButton.Click += (_, _) => SendKey(AndroidKeycode.Home);
+        RecentsButton.Click += (_, _) => SendKey(AndroidKeycode.AppSwitch);
     }
+
+    private ControlMessageWriter? Control => _controller.Control;
 
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        Focus();
 
         try
         {
@@ -47,6 +69,8 @@ public partial class MainWindow : Window
     {
         Dispatcher.UIThread.Post(() => StatusText.Text = status.Message);
     }
+
+    // ---------------------------------------------------------------- rendering
 
     /// <summary>
     /// Frames arrive far faster than the UI can present them. Keep only the newest one and
@@ -92,8 +116,8 @@ public partial class MainWindow : Window
             _bitmap.PixelSize.Height != frame.Height)
         {
             _bitmap = new WriteableBitmap(
-                new Avalonia.PixelSize(frame.Width, frame.Height),
-                new Avalonia.Vector(96, 96),
+                new PixelSize(frame.Width, frame.Height),
+                new Vector(96, 96),
                 PixelFormat.Bgra8888,
                 AlphaFormat.Opaque);
 
@@ -126,6 +150,250 @@ public partial class MainWindow : Window
         MaybeSnapshot();
     }
 
+    private void FitWindow(int width, int height)
+    {
+        double chrome = 36;
+        double scale = (Height - chrome) / height;
+        double targetWidth = Math.Round(width * scale);
+
+        if (targetWidth is > 200 and < 1600 && Math.Abs(targetWidth - Width) > 8)
+        {
+            Width = targetWidth;
+        }
+    }
+
+    // ------------------------------------------------------------------ input
+
+    /// <summary>
+    /// Converts a point in the Image control into device pixels, undoing the
+    /// <c>Stretch="Uniform"</c> letterboxing. Returns false outside the video area.
+    /// </summary>
+    private bool TryMapPoint(Point point, out int x, out int y)
+    {
+        x = 0;
+        y = 0;
+
+        if (_bitmap is null)
+        {
+            return false;
+        }
+
+        var viewport = VideoViewport.Create(
+            VideoImage.Bounds.Width,
+            VideoImage.Bounds.Height,
+            _bitmap.PixelSize.Width,
+            _bitmap.PixelSize.Height);
+
+        return viewport.TryMap(point.X, point.Y, out x, out y);
+    }
+
+    private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (Control is null)
+        {
+            return;
+        }
+
+        PointerPoint point = e.GetCurrentPoint(VideoImage);
+        PointerPointProperties props = point.Properties;
+
+        if (props.IsRightButtonPressed)
+        {
+            SendKey(AndroidKeycode.Back);
+            e.Handled = true;
+            return;
+        }
+
+        if (props.IsMiddleButtonPressed)
+        {
+            SendKey(AndroidKeycode.Home);
+            e.Handled = true;
+            return;
+        }
+
+        if (!props.IsLeftButtonPressed || !TryMapPoint(point.Position, out int x, out int y))
+        {
+            return;
+        }
+
+        _touchDown = true;
+        e.Pointer.Capture(VideoImage);
+
+        Control.InjectTouch(AndroidMotionAction.Down, x, y, _bitmap!.PixelSize.Width, _bitmap.PixelSize.Height,
+            actionButton: AndroidButton.Primary, buttons: AndroidButton.Primary);
+
+        e.Handled = true;
+    }
+
+    private void OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_touchDown || Control is null || _bitmap is null)
+        {
+            return;
+        }
+
+        if (!TryMapPoint(e.GetCurrentPoint(VideoImage).Position, out int x, out int y))
+        {
+            return;
+        }
+
+        Control.InjectTouch(AndroidMotionAction.Move, x, y, _bitmap.PixelSize.Width, _bitmap.PixelSize.Height,
+            actionButton: AndroidButton.Primary, buttons: AndroidButton.Primary);
+
+        e.Handled = true;
+    }
+
+    private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_touchDown || Control is null || _bitmap is null)
+        {
+            return;
+        }
+
+        _touchDown = false;
+        e.Pointer.Capture(null);
+
+        if (TryMapPoint(e.GetCurrentPoint(VideoImage).Position, out int x, out int y))
+        {
+            Control.InjectTouch(AndroidMotionAction.Up, x, y, _bitmap.PixelSize.Width, _bitmap.PixelSize.Height,
+                pressure: 0, actionButton: AndroidButton.Primary, buttons: AndroidButton.None);
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (Control is null || _bitmap is null)
+        {
+            return;
+        }
+
+        if (!TryMapPoint(e.GetCurrentPoint(VideoImage).Position, out int x, out int y))
+        {
+            return;
+        }
+
+        short vertical = ToScroll(e.Delta.Y);
+        short horizontal = ToScroll(e.Delta.X);
+
+        if (vertical == 0 && horizontal == 0)
+        {
+            return;
+        }
+
+        Control.InjectScroll(x, y, _bitmap.PixelSize.Width, _bitmap.PixelSize.Height, horizontal, vertical);
+        e.Handled = true;
+    }
+
+    private static short ToScroll(double delta)
+    {
+        if (delta == 0)
+        {
+            return 0;
+        }
+
+        double units = Math.Clamp(delta, -8, 8);
+        return (short)(units * ControlMessageWriter.ScrollUnit);
+    }
+
+    private void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (Control is null)
+        {
+            return;
+        }
+
+        // Ctrl+V pastes the host clipboard into the device — the only practical way to type
+        // non-ASCII text, since INJECT_TEXT only handles characters KeyCharacterMap knows.
+        if (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            _ = PasteClipboardAsync();
+            e.Handled = true;
+            return;
+        }
+
+        if (InputMapper.TryMap(e.Key, out int keycode))
+        {
+            Control.InjectKeycode(AndroidKeyAction.Down, keycode, 0, InputMapper.ToMetaState(e.KeyModifiers));
+            e.Handled = true;
+        }
+    }
+
+    private void OnKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (Control is null)
+        {
+            return;
+        }
+
+        if (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (InputMapper.TryMap(e.Key, out int keycode))
+        {
+            Control.InjectKeycode(AndroidKeyAction.Up, keycode, 0, InputMapper.ToMetaState(e.KeyModifiers));
+            e.Handled = true;
+        }
+    }
+
+    private void SendKey(int keycode)
+    {
+        ControlMessageWriter? control = Control;
+        if (control is null)
+        {
+            return;
+        }
+
+        control.InjectKeycode(AndroidKeyAction.Down, keycode);
+        control.InjectKeycode(AndroidKeyAction.Up, keycode);
+    }
+
+    private async Task PasteClipboardAsync()
+    {
+        ControlMessageWriter? control = Control;
+        if (control is null)
+        {
+            return;
+        }
+
+        string? text = await ReadClipboardTextAsync();
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        long sequence = Interlocked.Increment(ref _clipboardSequence);
+        control.SetClipboard(sequence, text, paste: true);
+    }
+
+    private async Task<string?> ReadClipboardTextAsync()
+    {
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            // Avalonia 11.3 marks GetTextAsync obsolete in favour of an IAsyncDataTransfer
+            // extension that is not available on IClipboard yet; keep the working call.
+#pragma warning disable CS0618
+            return await clipboard.GetTextAsync();
+#pragma warning restore CS0618
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // --------------------------------------------------------------- snapshot
+
     /// <summary>
     /// Debug hook: set <c>PORTHOLE_SNAPSHOT=&lt;path.png&gt;</c> and the window renders itself to a
     /// PNG a few seconds after the first frame. Rendering the visual tree avoids all the
@@ -143,11 +411,11 @@ public partial class MainWindow : Window
         {
             try
             {
-                var size = new Avalonia.PixelSize(
+                var size = new PixelSize(
                     Math.Max(1, (int)Bounds.Width),
                     Math.Max(1, (int)Bounds.Height));
 
-                using var target = new RenderTargetBitmap(size, new Avalonia.Vector(96, 96));
+                using var target = new RenderTargetBitmap(size, new Vector(96, 96));
                 target.Render(this);
                 target.Save(path);
             }
@@ -156,18 +424,5 @@ public partial class MainWindow : Window
                 StatusText.Text = $"snapshot failed: {ex.Message}";
             }
         }, TimeSpan.FromSeconds(2));
-    }
-
-    private void FitWindow(int width, int height)
-    {
-        double targetHeight = Height;
-        double chrome = 34; // status bar
-        double scale = (targetHeight - chrome) / height;
-        double targetWidth = Math.Round(width * scale);
-
-        if (targetWidth is > 200 and < 1600 && Math.Abs(targetWidth - Width) > 8)
-        {
-            Width = targetWidth;
-        }
     }
 }

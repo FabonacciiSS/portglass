@@ -23,6 +23,12 @@ public sealed class MirrorController : IAsyncDisposable
     public string? DeviceName { get; private set; }
     public bool IsRunning => _loop is { IsCompleted: false };
 
+    /// <summary>Control channel writer; <c>null</c> until connected with a control socket.</summary>
+    public ControlMessageWriter? Control => _session?.Control;
+
+    public int VideoWidth { get; private set; }
+    public int VideoHeight { get; private set; }
+
     public async Task StartAsync(string? serial = null, CancellationToken cancellationToken = default)
     {
         string adbPath = AdbClient.LocateAdb()
@@ -78,8 +84,7 @@ public sealed class MirrorController : IAsyncDisposable
         _loop = Task.Run(() => DecodeLoopAsync(session, decoder!, _cts.Token));
 
         Report(new MirrorStatus(
-            $"已连接 {session.DeviceName} · {session.Codec.ToDisplayName()} · " +
-            (decoder!.IsHardware ? "d3d11va" : "software"),
+            $"已连接 {session.DeviceName} · {session.Codec.ToDisplayName()} · {(decoder!.IsHardware ? "hw" : "sw")}",
             0, 0, 0, 0));    }
 
     private async Task DecodeLoopAsync(ScrcpySession session, FfmpegVideoDecoder decoder, CancellationToken cancellationToken)
@@ -110,6 +115,8 @@ public sealed class MirrorController : IAsyncDisposable
                 {
                     width = h.Width;
                     height = h.Height;
+                    VideoWidth = width;
+                    VideoHeight = height;
                     Report(new MirrorStatus($"分辨率 {width}×{height}", width, height, 0, 0));
                     continue;
                 }
@@ -150,7 +157,7 @@ public sealed class MirrorController : IAsyncDisposable
                     double fps = windowFrames / seconds;
                     double avgMs = windowPackets > 0 ? windowMs / windowPackets : 0;
                     Report(new MirrorStatus(
-                        $"{width}×{height} · {fps:F1} fps · 解码 {avgMs:F1} ms/包 · 共 {frames} 帧",
+                        $"{width}×{height} · {fps:F0}fps · {avgMs:F1}ms · {frames}帧",
                         width, height, fps, avgMs));
 
                     windowStart.Restart();

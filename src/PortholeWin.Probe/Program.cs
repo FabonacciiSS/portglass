@@ -16,6 +16,8 @@ string? ffmpegRoot = null;
 string? serial = null;
 string? adbPath = null;
 string? serverJar = null;
+string? sendKey = null;
+string? tap = null;
 
 for (int i = 0; i < args.Length; i++)
 {
@@ -31,6 +33,8 @@ for (int i = 0; i < args.Length; i++)
         case "--serial": serial = args[++i]; break;
         case "--adb": adbPath = args[++i]; break;
         case "--server": serverJar = args[++i]; break;
+        case "--send-key": sendKey = args[++i]; break;
+        case "--tap": tap = args[++i]; break;
         case "-h" or "--help":
             PrintHelp();
             return 0;
@@ -66,7 +70,7 @@ using (decoder)
 
     if (live)
     {
-        return await RunLiveAsync(decoder, stats, outDir, maxFrames, seconds, serial, adbPath, serverJar);
+        return await RunLiveAsync(decoder, stats, outDir, maxFrames, seconds, serial, adbPath, serverJar, sendKey, tap);
     }
 
     if (input is null)
@@ -82,7 +86,7 @@ using (decoder)
     }
 
     using var stream = File.OpenRead(input);
-    await RunStreamAsync(stream, decoder, stats, outDir, maxFrames, CancellationToken.None);
+    await RunStreamAsync(stream, decoder, stats, outDir, maxFrames, CancellationToken.None, control: null, tap: null);
     stats.Print();
     PrintViewHint(outDir, stats, maxFrames);
 }
@@ -97,9 +101,10 @@ static async Task<int> RunLiveAsync(
     int seconds,
     string? serial,
     string? adbPath,
-    string? serverJar)
-{
-    string adb = ResolveAdb(adbPath);
+    string? serverJar,
+    string? sendKey,
+    string? tap)
+{    string adb = ResolveAdb(adbPath);
     string jar = ResolveServerJar(serverJar);
     Console.WriteLine($"adb      {adb}");
     Console.WriteLine($"server   {jar}");
@@ -131,10 +136,43 @@ static async Task<int> RunLiveAsync(
     Console.WriteLine($"live     {session.DeviceName}  {session.Codec.ToDisplayName()}");
     Console.WriteLine();
 
+    if (!string.IsNullOrEmpty(sendKey))
+    {
+        if (!AndroidKeycode.TryParse(sendKey, out int keycode))
+        {
+            Console.Error.WriteLine($"unknown key name: {sendKey}");
+            return 7;
+        }
+
+        if (session.Control is null)
+        {
+            Console.Error.WriteLine("no control socket; cannot send keys");
+            return 7;
+        }
+
+        session.Control.InjectKeycode(AndroidKeyAction.Down, keycode);
+        session.Control.InjectKeycode(AndroidKeyAction.Up, keycode);
+        Console.WriteLine($"sent     {sendKey} (keycode {keycode})");
+        await Task.Delay(400);
+    }
+
+    (int X, int Y)? tapPoint = null;
+    if (!string.IsNullOrEmpty(tap))
+    {
+        string[] parts = tap.Split(',');
+        if (parts.Length != 2 || !int.TryParse(parts[0], out int tx) || !int.TryParse(parts[1], out int ty))
+        {
+            Console.Error.WriteLine("--tap expects x,y");
+            return 7;
+        }
+
+        tapPoint = (tx, ty);
+    }
+
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
     try
     {
-        await RunStreamAsync(session.VideoStream, decoder, stats, outDir, maxFrames, cts.Token);
+        await RunStreamAsync(session.VideoStream, decoder, stats, outDir, maxFrames, cts.Token, session.Control, tapPoint);
     }
     catch (OperationCanceledException)
     {
@@ -159,10 +197,13 @@ static async Task RunStreamAsync(
     FrameStats stats,
     string outDir,
     int maxFrames,
-    CancellationToken cancellationToken)
+    CancellationToken cancellationToken,
+    ControlMessageWriter? control,
+    (int X, int Y)? tap)
 {
     var framer = new VideoStreamFramer(stream);
     byte[]? pendingConfig = null;
+    bool tapSent = false;
 
     while (true)
     {
@@ -178,6 +219,17 @@ static async Task RunStreamAsync(
             stats.Width = h.Width;
             stats.Height = h.Height;
             Console.WriteLine($"session  {h.Width}x{h.Height}");
+
+            if (!tapSent && tap is { } point && control is not null)
+            {
+                control.InjectTouch(AndroidMotionAction.Down, point.X, point.Y, h.Width, h.Height,
+                    actionButton: AndroidButton.Primary, buttons: AndroidButton.Primary);
+                control.InjectTouch(AndroidMotionAction.Up, point.X, point.Y, h.Width, h.Height,
+                    pressure: 0, actionButton: AndroidButton.Primary, buttons: AndroidButton.None);
+                tapSent = true;
+                Console.WriteLine($"tap      {point.X},{point.Y} on {h.Width}x{h.Height}");
+            }
+
             continue;
         }
 
@@ -303,6 +355,7 @@ static void PrintHelp()
           --serial <id>       adb serial (default: first online device)
           --adb <path>        adb.exe (default: vendor/adb.exe)
           --server <path>     scrcpy-server.jar (default: vendor/scrcpy-server.jar)
+          --send-key <name>   send one key after connecting, e.g. back, home, app_switch
 
         both:
           --out <dir>         where to write BGRA frames (default build/probe)

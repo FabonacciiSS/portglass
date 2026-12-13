@@ -21,7 +21,7 @@ Early prototype. The wire protocol is validated end-to-end against a real device
 | H.264 decode via libavcodec (D3D11VA + software) | ✅ 39/39 packets decoded from a real capture |
 | Live session in C# (push → reverse → spawn → handshake) | ✅ working against a real device |
 | Avalonia window showing live frames | ✅ MVP |
-| Control channel (touch / key / clipboard) | ⬜ not started |
+| Input forwarding (touch, scroll, keys, back/home/recents, Ctrl+V paste) | ✅ verified on device |
 | Multi-device, wireless, tray, settings | ⬜ not started |
 
 Verified against: **HUAWEI Mate 40 Pro (OCE-AN10), HarmonyOS 4 / Android 12 base (SDK 31)**,
@@ -86,6 +86,32 @@ Headless check without the UI:
 
 ```powershell
 dotnet run --project src\PortholeWin.Probe -- --live --seconds 6 --frames 3
+dotnet run --project src\PortholeWin.Probe -- --live --send-key back --seconds 2
+dotnet run --project src\PortholeWin.Probe -- --live --tap 348,894 --seconds 2
+```
+
+## Controls
+
+| Input | Sent to the device |
+|---|---|
+| Left click / drag | `INJECT_TOUCH_EVENT` (down / move / up) |
+| Right click | `KEYCODE_BACK` |
+| Middle click | `KEYCODE_HOME` |
+| Wheel | `INJECT_SCROLL_EVENT` |
+| Text keys | `INJECT_KEYCODE` with Shift/Ctrl/Alt/Meta translated to meta state |
+| Ctrl+V | `SET_CLIPBOARD` with `paste=true` — the only practical way to type Chinese |
+| Bottom-left buttons | back / home / recents |
+
+Clicks that land on the letterbox bars are ignored rather than clamped to the edge, so you
+cannot accidentally tap the phone by clicking outside the picture.
+
+## Architecture
+
+```
+video socket ──► VideoStreamFramer ──► FfmpegVideoDecoder ──► DecodedFrame (BGRA)
+                                                                    │
+                                                          WriteableBitmap (UI thread)
+control socket ◄── ControlMessageWriter ◄── mouse/keyboard/buttons ─┘
 ```
 
 ## Windows setup

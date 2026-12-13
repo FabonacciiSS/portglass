@@ -106,6 +106,33 @@ Types in 5.0.1 (`ControlMessage.java`):
 Device → client messages (clipboard push, acks) arrive on the **same** control socket and
 must be drained continuously, otherwise the socket buffer eventually blocks the device.
 
+### Byte layouts (verified against `ControlMessageReader` in 5.0.1)
+
+All integers big-endian. A lone type byte is a whole message for `EXPAND_*`, `COLLAPSE_PANELS`,
+`ROTATE_DEVICE`, `OPEN_HARD_KEYBOARD_SETTINGS`, `RESET_VIDEO`.
+
+| Message | Layout | Size |
+|---|---|---|
+| INJECT_KEYCODE | `type(1) action(1) keycode(4) repeat(4) metaState(4)` | 14 |
+| INJECT_TEXT | `type(1) length(4) utf8` | 5+N |
+| INJECT_TOUCH_EVENT | `type(1) action(1) pointerId(8) x(4) y(4) w(2) h(2) pressure(2) actionButton(4) buttons(4)` | 32 |
+| INJECT_SCROLL_EVENT | `type(1) x(4) y(4) w(2) h(2) hScroll(2) vScroll(2) buttons(4)` | 21 |
+| BACK_OR_SCREEN_ON | `type(1) action(1)` | 2 |
+| GET_CLIPBOARD | `type(1) copyKey(1)` | 2 |
+| SET_CLIPBOARD | `type(1) sequence(8) paste(1) length(4) utf8` | 14+N |
+| SET_DISPLAY_POWER | `type(1) on(1)` | 2 |
+
+Details that are easy to get wrong:
+
+- **pointerId is `-1` for the mouse** (`POINTER_ID_MOUSE`), and it is 8 bytes, not 4.
+- **pressure** is u16 fixed point: `0xFFFF` = 1.0, `0` for the release.
+- **scroll** is i16 fixed point where the server computes `value / 32768 * 16`, so one
+  "unit" of scrolling is `2048`. Sending 1 would be a 1/2048 nudge and appears to do nothing.
+- **screenWidth/screenHeight are u16**, so they are the *video* size, not necessarily the
+  physical display size — the server scales them.
+- `(w, h)` in touch/scroll must be the dimensions the video stream reported in its session
+  packet, otherwise the tap lands in the wrong place.
+
 ## 5. Pitfalls worth keeping
 
 1. **PTS units are microseconds**, not nanoseconds; values are since boot, so they can be

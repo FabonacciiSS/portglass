@@ -65,6 +65,13 @@ Notes:
 
 ### Option A — `adb tcpip` (works everywhere)
 
+In the app, press the <kbd>⇄</kbd> button in the status bar: it reads the phone's Wi-Fi
+address, runs `adb tcpip 5555`, then `adb connect <ip>:5555`, and only switches the mirror to
+the network endpoint if the connect actually succeeded. On client-isolated Wi-Fi it reports
+the failure and leaves the USB session untouched.
+
+The same thing by hand:
+
 ```powershell
 adb tcpip 5555          # needs one USB session, resets on reboot
 adb connect 192.0.2.10:5555

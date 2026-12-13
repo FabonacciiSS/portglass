@@ -52,6 +52,36 @@ public class AdbParsingTests
         Assert.Empty(AdbClient.ParseDevices("List of devices attached\n\n"));
         Assert.Empty(AdbClient.ParseDevices(string.Empty));
     }
+
+    [Fact]
+    public void Parses_wifi_ip_from_ip_addr_output()
+    {
+        const string output = """
+               4: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP
+                   inet 192.0.2.10/24 brd 192.0.2.1055 scope global wlan0
+                   valid_lft forever preferred_lft forever
+            """;
+
+        Assert.Equal("192.0.2.10", AdbClient.ParseWifiIp(output));
+    }
+
+    [Fact]
+    public void Parses_first_ipv4_when_several_addresses_exist()
+    {
+        const string output = """
+                   inet 10.0.0.7/24 brd 10.0.0.255 scope global wlan0
+                   inet 192.0.2.10/24 brd 192.0.2.1055 scope global secondary wlan0
+            """;
+
+        Assert.Equal("10.0.0.7", AdbClient.ParseWifiIp(output));
+    }
+
+    [Fact]
+    public void Returns_null_when_wifi_is_down()
+    {
+        Assert.Null(AdbClient.ParseWifiIp("Device wlan0 does not exist"));
+        Assert.Null(AdbClient.ParseWifiIp(string.Empty));
+    }
 }
 
 public class ScrcpyServerOptionsTests

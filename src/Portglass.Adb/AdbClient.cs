@@ -248,6 +248,60 @@ public sealed class AdbClient(string adbPath)
             TimeSpan.FromSeconds(15)).ConfigureAwait(false);
     }
 
+    /// <summary>Reads the device's Wi-Fi IPv4 address, or <c>null</c> when it is not on Wi-Fi.</summary>
+    public async Task<string?> GetWifiIpAsync(string serial, CancellationToken cancellationToken = default)
+    {
+        var result = await RunAsync(
+            ["-s", serial, "shell", "ip", "-4", "addr", "show", "wlan0"],
+            cancellationToken,
+            TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+
+        return result.Success ? ParseWifiIp(result.StdOut) : null;
+    }
+
+    /// <summary>Parses the first <c>inet</c> address out of <c>ip addr</c> output.</summary>
+    public static string? ParseWifiIp(string output)
+    {
+        foreach (string line in output.Split('\n'))
+        {
+            string trimmed = line.Trim();
+            if (!trimmed.StartsWith("inet ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string[] parts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2 && System.Net.IPAddress.TryParse(parts[1].Split('/')[0], out var address))
+            {
+                return address.ToString();
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Restarts adbd in TCP mode on the device (requires an authorized USB connection).</summary>
+    public async Task EnableTcpipAsync(string serial, int port = 5555, CancellationToken cancellationToken = default)
+    {
+        var result = await RunAsync(
+            ["-s", serial, "tcpip", port.ToString()],
+            cancellationToken,
+            TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        result.EnsureSuccess("adb tcpip");
+    }
+
+    /// <summary>Connects to a device over TCP. Returns true on success.</summary>
+    public async Task<bool> ConnectAsync(string endpoint, CancellationToken cancellationToken = default)
+    {
+        var result = await RunAsync(
+            ["connect", endpoint],
+            cancellationToken,
+            TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+
+        return result.Success && !result.Combined.Contains("failed", StringComparison.OrdinalIgnoreCase)
+            && !result.Combined.Contains("cannot", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static void TryKill(Process process)
     {
         try

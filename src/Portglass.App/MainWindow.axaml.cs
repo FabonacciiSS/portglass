@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Portglass.Adb;
 using Portglass.Core;
 using Portglass.Core.Protocol;
 using Portglass.Media;
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
         BackButton.Click += (_, _) => SendKey(AndroidKeycode.Back);
         HomeButton.Click += (_, _) => SendKey(AndroidKeycode.Home);
         RecentsButton.Click += (_, _) => SendKey(AndroidKeycode.AppSwitch);
+        WirelessButton.Click += async (_, _) => await SwitchToWirelessAsync();
     }
 
     private ControlMessageWriter? Control => _controller.Control;
@@ -394,8 +396,62 @@ public partial class MainWindow : Window
         control.InjectKeycode(AndroidKeyAction.Up, keycode);
     }
 
-    private async Task PasteToDeviceAsync()
+    /// <summary>
+    /// Turns the current USB session into a wireless one: adb tcpip, connect, and only then
+    /// point the mirror at the network endpoint. If the connect fails (client-isolated Wi-Fi
+    /// is the usual reason) nothing is switched, so the USB session keeps working.
+    /// </summary>
+    private async Task SwitchToWirelessAsync()
     {
+        string? serial = _controller.CurrentSerial;
+        if (string.IsNullOrEmpty(serial))
+        {
+            StatusText.Text = "尚未连接设备";
+            return;
+        }
+
+        if (serial.Contains(':'))
+        {
+            StatusText.Text = "当前已经是无线连接";
+            return;
+        }
+
+        try
+        {
+            string adbPath = AdbClient.LocateAdb()
+                ?? throw new FileNotFoundException("adb.exe not found");
+            var adb = new AdbClient(adbPath);
+
+            StatusText.Text = "读取手机 Wi-Fi 地址…";
+            string? ip = await adb.GetWifiIpAsync(serial);
+            if (ip is null)
+            {
+                StatusText.Text = "手机没有连接 Wi-Fi，无法切换";
+                return;
+            }
+
+            StatusText.Text = $"开启无线调试 {ip}:5555 …";
+            await adb.EnableTcpipAsync(serial, 5555);
+            await Task.Delay(1500);
+
+            string endpoint = $"{ip}:5555";
+            StatusText.Text = $"连接 {endpoint} …";
+            if (!await adb.ConnectAsync(endpoint))
+            {
+                StatusText.Text = $"无线连接失败：{endpoint} 不可达（常见原因：路由器开启了客户端隔离）";
+                return;
+            }
+
+            await _controller.SwitchToAsync(endpoint);
+            StatusText.Text = $"已切换到无线 {endpoint}";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"无线切换失败：{ex.Message}";
+        }
+    }
+
+    private async Task PasteToDeviceAsync()    {
         string? text = await ReadClipboardTextAsync();
         if (!string.IsNullOrEmpty(text))
         {

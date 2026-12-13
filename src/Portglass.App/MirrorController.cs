@@ -18,6 +18,7 @@ public sealed class MirrorController : IAsyncDisposable
     private CancellationTokenSource? _cts;
     private Task? _supervisor;
     private volatile ScrcpySession? _session;
+    private volatile string? _serial;
     private FfmpegVideoDecoder? _decoder;
     private long _clipboardSequence;
     private string? _lastPushedClipboard;
@@ -29,6 +30,9 @@ public sealed class MirrorController : IAsyncDisposable
     public string? DeviceName { get; private set; }
     public int VideoWidth { get; private set; }
     public int VideoHeight { get; private set; }
+
+    /// <summary>The adb serial currently in use (a USB serial or <c>host:port</c>).</summary>
+    public string? CurrentSerial => _serial;
 
     /// <summary>Control channel writer; <c>null</c> while disconnected.</summary>
     public ControlMessageWriter? Control => _session?.Control;
@@ -42,18 +46,29 @@ public sealed class MirrorController : IAsyncDisposable
                 return Task.CompletedTask;
             }
 
+            _serial = serial;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            _supervisor = Task.Run(() => SuperviseAsync(serial, _cts.Token));
+            _supervisor = Task.Run(() => SuperviseAsync(_cts.Token));
         }
 
         return Task.CompletedTask;
     }
 
     /// <summary>
+    /// Tears the current supervisor down and starts a new one against another serial, used
+    /// when switching from USB to a wireless endpoint.
+    /// </summary>
+    public async Task SwitchToAsync(string serial, CancellationToken cancellationToken = default)
+    {
+        await StopSupervisorAsync().ConfigureAwait(false);
+        await StartAsync(serial, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Connect → decode → on any failure, rebuild the whole session. A scrcpy session cannot
     /// be resumed: reverse rule, server process and both sockets all have to be recreated.
     /// </summary>
-    private async Task SuperviseAsync(string? serial, CancellationToken cancellationToken)
+    private async Task SuperviseAsync(CancellationToken cancellationToken)
     {
         int attempt = 0;
 
@@ -65,7 +80,7 @@ public sealed class MirrorController : IAsyncDisposable
                     ? new MirrorStatus("正在连接设备…", 0, 0, 0, 0)
                     : new MirrorStatus($"正在重连（第 {attempt} 次）…", VideoWidth, VideoHeight, 0, 0));
 
-                await ConnectAsync(serial, cancellationToken).ConfigureAwait(false);
+                await ConnectAsync(_serial, cancellationToken).ConfigureAwait(false);
                 attempt = 0;
 
                 await DecodeLoopAsync(cancellationToken).ConfigureAwait(false);
@@ -308,6 +323,37 @@ public sealed class MirrorController : IAsyncDisposable
         }
     }
 
+    private async Task StopSupervisorAsync()
+    {
+        CancellationTokenSource? cts;
+        Task? supervisor;
+
+        lock (_gate)
+        {
+            cts = _cts;
+            supervisor = _supervisor;
+            _cts = null;
+            _supervisor = null;
+        }
+
+        cts?.Cancel();
+
+        if (supervisor is not null)
+        {
+            try
+            {
+                await supervisor.ConfigureAwait(false);
+            }
+            catch
+            {
+                // already reported by the loop
+            }
+        }
+
+        cts?.Dispose();
+        await TeardownAsync().ConfigureAwait(false);
+    }
+
     private async Task TeardownAsync()
     {
         ScrcpySession? session = _session;
@@ -346,33 +392,7 @@ public sealed class MirrorController : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        CancellationTokenSource? cts;
-        Task? supervisor;
-
-        lock (_gate)
-        {
-            cts = _cts;
-            supervisor = _supervisor;
-            _cts = null;
-            _supervisor = null;
-        }
-
-        cts?.Cancel();
-
-        if (supervisor is not null)
-        {
-            try
-            {
-                await supervisor.ConfigureAwait(false);
-            }
-            catch
-            {
-                // already reported
-            }
-        }
-
-        await TeardownAsync().ConfigureAwait(false);
-        cts?.Dispose();
+        await StopSupervisorAsync().ConfigureAwait(false);
     }
 }
 

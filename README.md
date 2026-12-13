@@ -17,10 +17,11 @@ Early prototype. The wire protocol is validated end-to-end against a real device
 | adb push / reverse / server spawn | ✅ working (`tools/spike.py`) |
 | Video stream parsing (session / config / key / PTS) | ✅ working |
 | H.264 decode check via ffmpeg | ✅ working (652×1440, Constrained Baseline) |
-| C# protocol core (`VideoHeader`, `Scid`, `VideoStreamFramer`) | ✅ 24 unit tests green |
+| C# protocol core (`VideoHeader`, `Scid`, `VideoStreamFramer`) | ✅ 31 unit tests green |
 | H.264 decode via libavcodec (D3D11VA + software) | ✅ 39/39 packets decoded from a real capture |
+| Live session in C# (push → reverse → spawn → handshake) | ✅ working against a real device |
+| Avalonia window showing live frames | ✅ MVP |
 | Control channel (touch / key / clipboard) | ⬜ not started |
-| Windows client (Avalonia + FFmpeg) | ⬜ not started |
 | Multi-device, wireless, tray, settings | ⬜ not started |
 
 Verified against: **HUAWEI Mate 40 Pro (OCE-AN10), HarmonyOS 4 / Android 12 base (SDK 31)**,
@@ -31,11 +32,14 @@ over USB on Windows 11.
 ```
 src/            C# projects
   PortholeWin.Core/      protocol: VideoHeader, Scid, VideoStreamFramer
-  PortholeWin.App/       Avalonia client                [not created yet]
-tests/          PortholeWin.Core.Tests (xunit)
-tools/          spike.py, driver helper, vendor fetcher
-docs/           protocol notes, Windows setup notes
-vendor/         adb.exe + scrcpy-server.jar (gitignored, fetched by script)
+  PortholeWin.Adb/       adb wrapper, scrcpy server session (push/reverse/spawn/handshake)
+  PortholeWin.Media/     libavcodec decoder (D3D11VA + software), BGRA frames
+  PortholeWin.App/       Avalonia window showing the live mirror
+  PortholeWin.Probe/     console tool: replay a capture or stream live, no UI
+tests/          PortholeWin.Core.Tests (31 xunit tests)
+tools/          spike.py, driver helper, vendor fetcher, run-app.ps1
+docs/           protocol notes, decoding notes, Windows setup notes
+vendor/         adb.exe, scrcpy-server.jar, ffmpeg DLLs (gitignored, fetched by script)
 ```
 
 ## Quick start (protocol spike)
@@ -56,6 +60,32 @@ Expected output:
 6/6 采集 8s 视频流 …
       session packet: 652x1440
 解码验证  成功，产出 3 帧
+```
+
+## Run the app
+
+```powershell
+.\tools\fetch-vendor.ps1          # adb + scrcpy-server
+# FFmpeg shared DLLs go to vendor\ffmpeg\bin (see docs/decoding.md)
+.\tools\run-app.ps1               # builds and launches the Avalonia window
+```
+
+Plug in a phone with USB debugging authorized; the window connects to the first online
+device and starts mirroring.
+
+Useful environment variables:
+
+| Variable | Effect |
+|---|---|
+| `PORTHOLE_HW=1` | use D3D11VA hardware decoding (slower while frames are read back to the CPU) |
+| `PORTHOLE_SNAPSHOT=path.png` | render the window to a PNG two seconds after the first frame |
+| `PORTHOLE_ADB` | explicit adb.exe path |
+| `PORTHOLE_FFMPEG` | directory containing avcodec-*.dll |
+
+Headless check without the UI:
+
+```powershell
+dotnet run --project src\PortholeWin.Probe -- --live --seconds 6 --frames 3
 ```
 
 ## Windows setup

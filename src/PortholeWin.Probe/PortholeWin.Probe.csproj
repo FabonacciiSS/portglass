@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PortholeWin.Media\PortholeWin.Media.csproj" />
     <ProjectReference Include="..\PortholeWin.Core\PortholeWin.Core.csproj" />
+    <ProjectReference Include="..\PortholeWin.Adb\PortholeWin.Adb.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

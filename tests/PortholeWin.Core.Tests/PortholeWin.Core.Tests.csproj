@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PortholeWin.Core\PortholeWin.Core.csproj" />
+    <ProjectReference Include="..\..\src\PortholeWin.Adb\PortholeWin.Adb.csproj" />
   </ItemGroup>
 
 </Project>

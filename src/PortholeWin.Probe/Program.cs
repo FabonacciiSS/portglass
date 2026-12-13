@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Text;
+using PortholeWin.Adb;
 using PortholeWin.Core.Protocol;
 using PortholeWin.Media;
 
@@ -8,8 +9,13 @@ Console.OutputEncoding = Encoding.UTF8;
 string? input = null;
 string outDir = Path.Combine("build", "probe");
 int maxFrames = 3;
+int seconds = 8;
 bool software = false;
+bool live = false;
 string? ffmpegRoot = null;
+string? serial = null;
+string? adbPath = null;
+string? serverJar = null;
 
 for (int i = 0; i < args.Length; i++)
 {
@@ -18,8 +24,13 @@ for (int i = 0; i < args.Length; i++)
         case "--input": input = args[++i]; break;
         case "--out": outDir = args[++i]; break;
         case "--frames": maxFrames = int.Parse(args[++i]); break;
+        case "--seconds": seconds = int.Parse(args[++i]); break;
         case "--software": software = true; break;
+        case "--live": live = true; break;
         case "--ffmpeg": ffmpegRoot = args[++i]; break;
+        case "--serial": serial = args[++i]; break;
+        case "--adb": adbPath = args[++i]; break;
+        case "--server": serverJar = args[++i]; break;
         case "-h" or "--help":
             PrintHelp();
             return 0;
@@ -30,18 +41,6 @@ for (int i = 0; i < args.Length; i++)
     }
 }
 
-if (input is null)
-{
-    PrintHelp();
-    return 2;
-}
-
-if (!File.Exists(input))
-{
-    Console.Error.WriteLine($"input not found: {input}");
-    return 2;
-}
-
 string? root = ResolveFfmpegRoot(ffmpegRoot);
 if (root is null)
 {
@@ -49,47 +48,144 @@ if (root is null)
     return 3;
 }
 
-Console.WriteLine($"ffmpeg   {root}");
-
-if (!FfmpegVideoDecoder.TryCreate(!software, root, out var decoder, out string error))
+if (!FfmpegVideoDecoder.TryCreate(!software, root, out var decoder, out string decodeError))
 {
-    Console.Error.WriteLine($"decoder creation failed: {error}");
+    Console.Error.WriteLine($"decoder creation failed: {decodeError}");
     return 4;
 }
 
+Directory.CreateDirectory(outDir);
+
 using (decoder)
 {
+    Console.WriteLine($"ffmpeg   {root}");
     Console.WriteLine($"decoder  {decoder!.CodecName}  hw={(decoder.IsHardware ? "d3d11va" : "software")}");
+    Console.WriteLine();
 
-    Directory.CreateDirectory(outDir);
+    var stats = new FrameStats();
+
+    if (live)
+    {
+        return await RunLiveAsync(decoder, stats, outDir, maxFrames, seconds, serial, adbPath, serverJar);
+    }
+
+    if (input is null)
+    {
+        PrintHelp();
+        return 2;
+    }
+
+    if (!File.Exists(input))
+    {
+        Console.Error.WriteLine($"input not found: {input}");
+        return 2;
+    }
+
     using var stream = File.OpenRead(input);
-    var framer = new VideoStreamFramer(stream);
+    await RunStreamAsync(stream, decoder, stats, outDir, maxFrames, CancellationToken.None);
+    stats.Print();
+    PrintViewHint(outDir, stats, maxFrames);
+}
 
-    int width = 0, height = 0, packets = 0, configs = 0, frames = 0, saved = 0;
-    long firstPts = -1, lastPts = -1;
-    var decodeTicks = 0L;
-    var decodeSamples = 0;
+return 0;
+
+static async Task<int> RunLiveAsync(
+    FfmpegVideoDecoder decoder,
+    FrameStats stats,
+    string outDir,
+    int maxFrames,
+    int seconds,
+    string? serial,
+    string? adbPath,
+    string? serverJar)
+{
+    string adb = ResolveAdb(adbPath);
+    string jar = ResolveServerJar(serverJar);
+    Console.WriteLine($"adb      {adb}");
+    Console.WriteLine($"server   {jar}");
+
+    var client = new AdbClient(adb);
+    var devices = await client.GetDevicesAsync();
+    if (devices.Count == 0)
+    {
+        Console.Error.WriteLine("no devices. Enable USB debugging and authorize this computer.");
+        return 5;
+    }
+
+    AdbDevice device = serial is null
+        ? devices.FirstOrDefault(d => d.IsOnline) ?? devices[0]
+        : devices.FirstOrDefault(d => d.Serial == serial) ?? devices[0];
+
+    Console.WriteLine($"device   {device.Serial}  {device.DisplayName}  [{device.State}]");
+    if (!device.IsOnline)
+    {
+        Console.Error.WriteLine($"device state is '{device.State}', expected 'device'");
+        return 5;
+    }
+
+    await using var session = await ScrcpySession.ConnectAsync(
+        client, device.Serial, jar,
+        options: new ScrcpyServerOptions(),
+        log: message => Console.WriteLine($"         {message}"));
+
+    Console.WriteLine($"live     {session.DeviceName}  {session.Codec.ToDisplayName()}");
+    Console.WriteLine();
+
+    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+    try
+    {
+        await RunStreamAsync(session.VideoStream, decoder, stats, outDir, maxFrames, cts.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        // expected: we asked for a fixed capture window
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"stream error: {ex.Message}");
+        Console.Error.WriteLine("--- server output ---");
+        Console.Error.WriteLine(session.ServerLog.TrimEnd());
+        return 6;
+    }
+
+    stats.Print();
+    PrintViewHint(outDir, stats, maxFrames);
+    return 0;
+}
+
+static async Task RunStreamAsync(
+    Stream stream,
+    FfmpegVideoDecoder decoder,
+    FrameStats stats,
+    string outDir,
+    int maxFrames,
+    CancellationToken cancellationToken)
+{
+    var framer = new VideoStreamFramer(stream);
     byte[]? pendingConfig = null;
 
-    VideoHeader? header;
-    while ((header = framer.TryReadHeader()) is not null)
+    while (true)
     {
+        VideoHeader? header = await framer.TryReadHeaderAsync(cancellationToken);
+        if (header is null)
+        {
+            return;
+        }
+
         var h = header.Value;
         if (h.Kind == VideoPacketKind.Session)
         {
-            width = h.Width;
-            height = h.Height;
-            Console.WriteLine($"session  {width}x{height}");
+            stats.Width = h.Width;
+            stats.Height = h.Height;
+            Console.WriteLine($"session  {h.Width}x{h.Height}");
             continue;
         }
 
-        byte[] payload = framer.ReadPayload(h);
+        byte[] payload = await framer.ReadPayloadAsync(h, cancellationToken);
 
         if (h.Kind == VideoPacketKind.Config)
         {
-            // scrcpy delivers SPS/PPS as its own "config" packet. Parameter sets alone are
-            // not a valid access unit, so hold them and glue them onto the next frame.
-            configs++;
+            stats.Configs++;
             pendingConfig = payload;
             continue;
         }
@@ -103,78 +199,66 @@ using (decoder)
             pendingConfig = null;
         }
 
-        packets++;
+        stats.Packets++;
         var sw = Stopwatch.StartNew();
         var produced = decoder.Decode(payload, h.Pts);
         sw.Stop();
-        decodeTicks += sw.ElapsedTicks;
-        decodeSamples++;
+        stats.AddDecodeTime(sw.ElapsedTicks);
 
         foreach (var frame in produced)
         {
-            frames++;
-            if (firstPts < 0)
+            stats.AddFrame(frame, outDir, maxFrames);
+            if (stats.Frames <= maxFrames)
             {
-                firstPts = frame.PtsMicroseconds;
-            }
-
-            lastPts = frame.PtsMicroseconds;
-
-            if (saved < maxFrames)
-            {
-                string path = Path.Combine(outDir, $"frame_{saved:000}.bgra");
-                File.WriteAllBytes(path, frame.Bgra);
-                File.WriteAllText(
-                    Path.Combine(outDir, $"frame_{saved:000}.txt"),
-                    $"{frame.Width}x{frame.Height}\n");
-                Console.WriteLine($"frame    #{saved} {frame.Width}x{frame.Height} pts={frame.PtsMicroseconds} -> {path}");
-                saved++;
+                Console.WriteLine($"frame    #{stats.Frames - 1} {frame.Width}x{frame.Height} pts={frame.PtsMicroseconds}");
             }
         }
     }
+}
 
-    foreach (var frame in decoder.Flush())
+static void PrintViewHint(string outDir, FrameStats stats, int maxFrames)
+{
+    if (stats.Frames == 0 || maxFrames == 0 || stats.Width == 0)
     {
-        frames++;
-        lastPts = frame.PtsMicroseconds;
+        return;
     }
 
     Console.WriteLine();
-    Console.WriteLine($"packets  {packets} (config {configs})");
-    Console.WriteLine($"frames   {frames}");
-    if (frames > 0 && lastPts > firstPts)
-    {
-        double seconds = (lastPts - firstPts) / 1_000_000.0;
-        Console.WriteLine($"span     {seconds:F2}s  ~{frames / seconds:F1} fps");
-    }
-
-    if (decodeSamples > 0)
-    {
-        double avgMs = decodeTicks * 1000.0 / Stopwatch.Frequency / decodeSamples;
-        Console.WriteLine($"decode   {avgMs:F2} ms/packet avg ({decodeSamples} packets)");
-    }
-
-    if (saved > 0)
-    {
-        Console.WriteLine();
-        Console.WriteLine("to view the saved frames:");
-        Console.WriteLine($"  ffmpeg -f rawvideo -pix_fmt bgra -s {width}x{height} -i {Path.Combine(outDir, "frame_000.bgra")} {Path.Combine(outDir, "frame_000.png")}");
-    }
+    Console.WriteLine("to view the saved frames:");
+    Console.WriteLine($"  ffmpeg -f rawvideo -pix_fmt bgra -s {stats.Width}x{stats.Height} -i {Path.Combine(outDir, "frame_000.bgra")} {Path.Combine(outDir, "frame_000.png")}");
 }
 
-return 0;
-
-static void PrintHelp()
+static string ResolveAdb(string? explicitPath)
 {
-    Console.WriteLine("""
-        PortholeWin.Probe — decode a raw scrcpy capture with libavcodec
+    if (!string.IsNullOrWhiteSpace(explicitPath))
+    {
+        return Path.GetFullPath(explicitPath);
+    }
 
-          --input <raw.bin>   capture produced by: python tools/spike.py --capture-raw
-          --out <dir>         where to write BGRA frames (default build/probe)
-          --frames <n>        how many frames to save (default 3)
-          --software          force software decoding
-          --ffmpeg <dir>      directory with avcodec-*.dll (default: vendor/ffmpeg/bin)
-        """);
+    return AdbClient.LocateAdb()
+        ?? throw new FileNotFoundException("adb.exe not found; pass --adb <path> or run tools/fetch-vendor.ps1");
+}
+
+static string ResolveServerJar(string? explicitPath)
+{
+    if (!string.IsNullOrWhiteSpace(explicitPath))
+    {
+        return Path.GetFullPath(explicitPath);
+    }
+
+    var dir = new DirectoryInfo(AppContext.BaseDirectory);
+    while (dir != null)
+    {
+        string candidate = Path.Combine(dir.FullName, "vendor", "scrcpy-server.jar");
+        if (File.Exists(candidate))
+        {
+            return candidate;
+        }
+
+        dir = dir.Parent;
+    }
+
+    throw new FileNotFoundException("scrcpy-server.jar not found; run tools/fetch-vendor.ps1");
 }
 
 static string? ResolveFfmpegRoot(string? explicitPath)
@@ -203,4 +287,86 @@ static string? ResolveFfmpegRoot(string? explicitPath)
     }
 
     return null;
+}
+
+static void PrintHelp()
+{
+    Console.WriteLine("""
+        PortholeWin.Probe — decode scrcpy video, from a file or live from a device
+
+        file mode:
+          --input <raw.bin>   capture from: python tools/spike.py --capture-raw
+
+        live mode:
+          --live              connect to the device and stream
+          --seconds <n>       capture window (default 8)
+          --serial <id>       adb serial (default: first online device)
+          --adb <path>        adb.exe (default: vendor/adb.exe)
+          --server <path>     scrcpy-server.jar (default: vendor/scrcpy-server.jar)
+
+        both:
+          --out <dir>         where to write BGRA frames (default build/probe)
+          --frames <n>        how many frames to save (default 3)
+          --software          force software decoding
+          --ffmpeg <dir>      directory with avcodec-*.dll (default vendor/ffmpeg/bin)
+        """);
+}
+
+internal sealed class FrameStats
+{
+    private long _decodeTicks;
+    private int _decodeSamples;
+
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int Packets { get; set; }
+    public int Configs { get; set; }
+    public int Frames { get; private set; }
+    public long FirstPts { get; private set; } = -1;
+    public long LastPts { get; private set; } = -1;
+
+    public void AddDecodeTime(long ticks)
+    {
+        _decodeTicks += ticks;
+        _decodeSamples++;
+    }
+
+    public void AddFrame(DecodedFrame frame, string outDir, int maxFrames)
+    {
+        int index = Frames;
+        Frames++;
+
+        if (FirstPts < 0)
+        {
+            FirstPts = frame.PtsMicroseconds;
+        }
+
+        LastPts = frame.PtsMicroseconds;
+
+        if (index < maxFrames)
+        {
+            string path = Path.Combine(outDir, $"frame_{index:000}.bgra");
+            File.WriteAllBytes(path, frame.Bgra);
+            File.WriteAllText(Path.Combine(outDir, $"frame_{index:000}.txt"), $"{frame.Width}x{frame.Height}\n");
+        }
+    }
+
+    public void Print()
+    {
+        Console.WriteLine();
+        Console.WriteLine($"packets  {Packets} (config {Configs})");
+        Console.WriteLine($"frames   {Frames}");
+
+        if (Frames > 1 && LastPts > FirstPts)
+        {
+            double seconds = (LastPts - FirstPts) / 1_000_000.0;
+            Console.WriteLine($"span     {seconds:F2}s  ~{Frames / seconds:F1} fps");
+        }
+
+        if (_decodeSamples > 0)
+        {
+            double avgMs = _decodeTicks * 1000.0 / Stopwatch.Frequency / _decodeSamples;
+            Console.WriteLine($"decode   {avgMs:F2} ms/packet avg ({_decodeSamples} packets)");
+        }
+    }
 }

@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PortholeWin.App.MainWindow"
+        Title="PortholeWin"
+        Width="420" Height="900"
+        MinWidth="260" MinHeight="420"
+        Background="#0e0e10">
+  <Grid RowDefinitions="*,Auto">
+    <Image Name="VideoImage"
+           Grid.Row="0"
+           Stretch="Uniform"
+           RenderOptions.BitmapInterpolationMode="HighQuality" />
+
+    <Border Grid.Row="1" Background="#17171a" Padding="12,7">
+      <TextBlock Name="StatusText"
+                 FontSize="12"
+                 Foreground="#9aa0a6"
+                 TextTrimming="CharacterEllipsis"
+                 Text="正在连接设备…" />
+    </Border>
+  </Grid>
+</Window>

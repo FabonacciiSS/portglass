@@ -48,6 +48,9 @@ when the frame is **never** read back — i.e. the renderer samples the D3D11 te
 
 - **MVP: software decode.** Simpler, faster on the readback path, no GPU texture lifetime to
   manage. 3.8 ms/frame leaves plenty of headroom for a 60 fps UI thread budget.
+- **The Avalonia app therefore defaults to software decoding.** Measured live in the window:
+  `652×1440 · 13.0 fps · 解码 5.8 ms/包` with software vs `12.3 ms/包` with D3D11VA.
+  Set `PORTHOLE_HW=1` to force the hardware path for experiments.
 - **Later: zero-copy D3D11 render.** Keep the `AVFrame`'s `ID3D11Texture2D` (in
   `frame->data[0]`, index in `data[1]`), hand it to the compositor, skip BGRA entirely.
   That is where the 8.57 ms disappears.

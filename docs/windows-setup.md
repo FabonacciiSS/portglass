@@ -134,7 +134,24 @@ Security:
 Phone hotspot + `adb connect <phone-gateway-ip>:5555`. Bypasses client-isolated Wi-Fi
 (e.g. apartment/guest networks) but obviously requires the PC to be next to the phone.
 
-## 3. Toolchain
+## 3. Lock screen
+
+Android blocks **all** injected input while a secure keyguard is showing, and
+`adb shell wm dismiss-keyguard` is refused (`secure=true` in `dumpsys window`). That is why a
+mirror window cannot type your PIN: the restriction is in the OS, and scrcpy has the same
+limit.
+
+What Portglass does:
+
+- sends `KEYCODE_WAKEUP` when a session starts, so at least the screen turns on
+- reads `mDreamingLockscreen` from `dumpsys window` and prefixes the status bar with
+  "已锁屏（请在手机上解锁）", re-checking every few seconds so the hint clears itself after
+  you unlock the phone by hand
+
+Ways to avoid the situation on the device side: Smart Lock (trusted device or location), no
+lock screen at all, or keep the cable in so `stay_awake` holds the screen on.
+
+## 4. Toolchain
 
 | Tool | Version used | Notes |
 |---|---|---|

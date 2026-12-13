@@ -119,6 +119,18 @@ FFmpeg 共享库用脚本拉取，只取需要的四个 DLL（约 105 MB）：
 
 跨网络（异地）需要 Tailscale 这类组网，先手工 `adb connect 100.x.y.z:5555`，控制台会把它当成一台普通设备列出来，方案对比见 [docs/windows-setup.md](docs/windows-setup.md)。
 
+**锁屏时能在电脑上输入密码解锁吗？**
+
+不能。Android 不允许对**安全锁屏**（PIN / 图案 / 密码）注入任何输入，`wm dismiss-keyguard` 也会被系统拒绝（`secure=true`）。scrcpy、macOS 版 Porthole 都一样，这是系统安全边界，不是客户端的缺陷。
+
+Portglass 能做的是：自动发送唤醒（`KEYCODE_WAKEUP`）把屏幕点亮，并在状态栏提示「已锁屏（请在手机上解锁）」。
+
+如果你的使用场景需要远程解锁，可行的方向只有：
+
+- 开启「智能解锁」（蓝牙设备、可信地点），让手机在特定条件下保持解锁
+- 把锁屏方式改为「无」（安全性下降，自行权衡）
+- 插着线时 `stay_awake` 会让屏幕保持常亮，减少锁屏发生
+
 **为什么硬解反而更慢？**
 
 因为当前是把像素读回 CPU 再画到 `WriteableBitmap`，`av_hwframe_transfer_data` 的搬运成本超过了硬解省下的时间。实测软解 3.8 ms/帧、D3D11VA 8.6 ms/帧，所以默认走软解。等渲染改成零拷贝采样 D3D11 纹理后，硬解才会真正占优。

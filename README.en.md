@@ -140,6 +140,21 @@ Across networks you need an overlay network such as Tailscale: run
 `adb connect 100.x.y.z:5555` by hand and the console will list it like any other device.
 Options compared in [docs/windows-setup.md](docs/windows-setup.md).
 
+**Can I type my lock-screen PIN from the PC?**
+
+No. Android refuses all injected input on a **secure** keyguard (PIN/pattern/password), and
+`wm dismiss-keyguard` is rejected too (`secure=true`). scrcpy and the macOS original have the
+same limit — it is an OS security boundary, not a client bug.
+
+Portglass does what it can: it sends `KEYCODE_WAKEUP` to turn the screen on and shows
+"已锁屏（请在手机上解锁）" in the status bar.
+
+If you need to unlock remotely, the only options are on the device:
+
+- enable Smart Lock (trusted device or location) so the phone stays unlocked when near
+- set the lock screen to none (weaker security, your call)
+- keep the cable connected: `stay_awake` holds the screen on while charging
+
 **Why is hardware decoding slower than software here?**
 
 Because frames are read back to the CPU for `WriteableBitmap`, and

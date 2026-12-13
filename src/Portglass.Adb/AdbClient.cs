@@ -274,6 +274,49 @@ public sealed class AdbClient(string adbPath)
         return null;
     }
 
+    /// <summary>Turns the screen on (KEYCODE_WAKEUP). Harmless when it is already awake.</summary>
+    public async Task WakeUpAsync(string serial, CancellationToken cancellationToken = default)
+    {
+        await RunAsync(
+            ["-s", serial, "shell", "input", "keyevent", "224"],
+            cancellationToken,
+            TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// True when a (usually secure) keyguard is showing. Android refuses to inject input on a
+    /// secure lock screen, so this is only used to explain the situation to the user.
+    /// </summary>
+    public async Task<bool> IsLockedAsync(string serial, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await RunAsync(
+                ["-s", serial, "shell", "dumpsys", "window"],
+                cancellationToken,
+                TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+            if (!result.Success)
+            {
+                return false;
+            }
+
+            foreach (string line in result.StdOut.Split('\n'))
+            {
+                if (line.Contains("mDreamingLockscreen", StringComparison.Ordinal))
+                {
+                    return line.Contains("=true", StringComparison.Ordinal);
+                }
+            }
+        }
+        catch
+        {
+            // never let a diagnostic break the session
+        }
+
+        return false;
+    }
+
     /// <summary>Reads the device's Wi-Fi IPv4 address, or <c>null</c> when it is not on Wi-Fi.</summary>
     public async Task<string?> GetWifiIpAsync(string serial, CancellationToken cancellationToken = default)
     {

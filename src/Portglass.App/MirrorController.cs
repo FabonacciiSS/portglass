@@ -19,6 +19,10 @@ public sealed class MirrorController : IAsyncDisposable
     private Task? _supervisor;
     private volatile ScrcpySession? _session;
     private volatile string? _serial;
+    private volatile bool _locked;
+    private AdbClient? _adb;
+    private string? _deviceSerial;
+    private DateTime _lastLockCheck = DateTime.MinValue;
     private FfmpegVideoDecoder? _decoder;
     private long _clipboardSequence;
     private string? _lastPushedClipboard;
@@ -191,9 +195,27 @@ public sealed class MirrorController : IAsyncDisposable
         DeviceName = session.DeviceName;
         _session = session;
         _decoder = decoder;
+        _adb = adb;
+        _deviceSerial = device.Serial;
+
+        // Turn the screen on and find out whether a secure keyguard is in the way. Android
+        // refuses injected input on a secure lock screen, so the best we can do is say so.
+        try
+        {
+            await adb.WakeUpAsync(device.Serial, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // wake-up is best effort
+        }
+
+        _locked = await adb.IsLockedAsync(device.Serial, cancellationToken).ConfigureAwait(false);
+        AppLog.Info($"connected {device.Serial}: locked={_locked}");
+
+        string lockNote = _locked ? " · 已锁屏（请在手机上解锁）" : string.Empty;
 
         Report(new MirrorStatus(
-            $"已连接 {session.DeviceName} · {session.Codec.ToDisplayName()} · {(decoder!.IsHardware ? "hw" : "sw")}",
+            $"已连接 {session.DeviceName} · {session.Codec.ToDisplayName()} · {(decoder!.IsHardware ? "hw" : "sw")}{lockNote}",
             VideoWidth, VideoHeight, 0, 0));
     }
 
@@ -309,8 +331,31 @@ public sealed class MirrorController : IAsyncDisposable
                     double seconds = windowStart.Elapsed.TotalSeconds;
                     double fps = windowFrames / seconds;
                     double avgMs = windowPackets > 0 ? windowMs / windowPackets : 0;
+
+                    // Re-check the keyguard now and then so the hint disappears once the user
+                    // unlocks the phone, without running dumpsys every second.
+                    if (_locked && DateTime.UtcNow - _lastLockCheck > TimeSpan.FromSeconds(3))
+                    {
+                        _lastLockCheck = DateTime.UtcNow;
+                        AdbClient? adbForLock = _adb;
+                        string? serialForLock = _deviceSerial;
+                        if (adbForLock is not null && serialForLock is not null)
+                        {
+                            bool wasLocked = _locked;
+                            _locked = await adbForLock.IsLockedAsync(serialForLock, cancellationToken)
+                                .ConfigureAwait(false);
+
+                            if (wasLocked != _locked)
+                            {
+                                AppLog.Info($"lock state changed: {_locked}");
+                            }
+                        }
+                    }
+
+                    string lockNote = _locked ? " · 已锁屏（请在手机上解锁）" : string.Empty;
+
                     Report(new MirrorStatus(
-                        $"{width}×{height} · {fps:F0}fps · {avgMs:F1}ms · {frames}帧",
+                        $"{width}×{height} · {fps:F0}fps · {avgMs:F1}ms · {frames}帧{lockNote}",
                         width, height, fps, avgMs));
 
                     windowStart.Restart();

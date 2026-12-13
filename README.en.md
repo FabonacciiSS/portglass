@@ -207,23 +207,10 @@ tools/                  spike, driver fix, icon generator, packaging
 Issues and pull requests are welcome. Please make sure `dotnet test` is green — the protocol
 layer asserts exact bytes, so regressions surface quickly.
 
-## The name
-
-**Portglass** — the glass in a porthole.
-
-Porthole is named after the round window in a ship's hull. This Windows client takes the
-glass from the same window: same idea, same framing, a different screen. The icon follows
-the metaphor — a riveted porthole ring, a phone inside it, and another round window on that
-phone's screen.
-
 ## License
 
 [Apache-2.0](LICENSE), same as Porthole. Third-party components and attribution are listed
 in [NOTICE](NOTICE).
-
-**On the name and icon:** Apache-2.0 licenses code, not trademarks. This project does not use
-the "Porthole" name or logo; the icon is an independent drawing. It is an independent
-implementation inspired by Porthole, and grateful to it.
 
 **Credits:** [Porthole](https://github.com/wangzan101/Porthole) (protocol, connection
 lifecycle and design reference), [scrcpy](https://github.com/Genymobile/scrcpy) (device

@@ -178,16 +178,8 @@ tools/                  spike、驱动修复、图标生成、打包
 
 欢迎 issue 和 PR。提交前请确保 `dotnet test` 全绿——协议层有逐字节断言，改动很容易被发现。
 
-## 名称
-
-**Portglass** = 舷窗玻璃（porthole glass）。
-
-Porthole 取名自船舱上的圆形舷窗，这个 Windows 客户端取「同一扇窗上的玻璃」之意：同一个意象、同一个视角，只是换了一块屏幕。图标也延续了这个隐喻——外圈是带铆钉的舷窗环，中间是手机，屏幕里仍是一扇圆窗。
-
 ## 许可
 
 [Apache-2.0](LICENSE)，与 Porthole 相同。第三方组件与出处声明见 [NOTICE](NOTICE)。
-
-**关于名称与图标**：Apache-2.0 授权代码，不授权商标。本项目不使用 Porthole 的名称与 Logo，图标按独立概念重新绘制。它是受 Porthole 启发的独立第三方实现，在此向原作者致谢。
 
 **致谢**：[Porthole](https://github.com/wangzan101/Porthole)（协议、连接流程与设计参考）、[scrcpy](https://github.com/Genymobile/scrcpy)（手机端服务与协议）、[FFmpeg](https://ffmpeg.org/)、[Avalonia](https://avaloniaui.net/)。

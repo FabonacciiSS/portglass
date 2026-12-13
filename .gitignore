@@ -1,0 +1,35 @@
+# Build output
+build/
+bin/
+obj/
+*.user
+*.suo
+.vs/
+artifacts/
+publish/
+
+# Vendored binaries are fetched, never committed
+vendor/*.exe
+vendor/*.dll
+vendor/*.jar
+vendor/*.zip
+
+# Local SDK / toolchain (large, machine specific)
+tools/dotnet/
+
+# Spike output
+tools/*.log
+tools/fix-adb-driver.log
+
+# Captured media
+*.h264
+*.h265
+*.mp4
+*.png
+*.jpg
+!docs/**/*.png
+
+# Secrets
+.env
+*.pfx
+*.p12

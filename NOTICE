@@ -4,9 +4,8 @@ Copyright 2026 Portglass contributors
 
 This product is a Windows client for the scrcpy protocol.
 
-It is an unofficial port inspired by Porthole
-(https://github.com/wangzan101/Porthole), Copyright wangzan101, licensed under the
-Apache License, Version 2.0.
+It is a tribute to Porthole (https://github.com/wangzan101/Porthole), Copyright wangzan101,
+licensed under the Apache License, Version 2.0.
 
 The wire protocol, the connection lifecycle (push, reverse tunnel, server spawn,
 handshake), and several design decisions were derived from that project. The Windows

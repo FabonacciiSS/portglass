@@ -11,7 +11,7 @@ your mouse and keyboard.
 
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Apache 2.0"></a> <img src="https://img.shields.io/badge/platform-Windows_10%2F11-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Windows 10/11"> <img src="https://img.shields.io/badge/runtime-.NET_8-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt=".NET 8"> <img src="https://img.shields.io/badge/status-prototype-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="prototype">
 
-<sub>Unofficial Windows port, not affiliated with the upstream Porthole project</sub>
+<sub>A tribute to <a href="https://github.com/wangzan101/Porthole">Porthole</a> — same protocol, same design, rewritten for Windows</sub>
 
 [中文](README.md) · English
 
@@ -175,8 +175,8 @@ round window on that phone's screen.
 in [NOTICE](NOTICE).
 
 **On the name and icon:** Apache-2.0 licenses code, not trademarks. This project does not use
-the upstream "Porthole" name or logo; the icon is an independent drawing. It is not
-affiliated with or endorsed by the upstream project.
+the upstream "Porthole" name or logo; the icon is an independent drawing. It is an
+independent implementation inspired by Porthole, and grateful to it.
 
 **Credits:** [Porthole](https://github.com/wangzan101/Porthole) (protocol, connection
 lifecycle and design reference), [scrcpy](https://github.com/Genymobile/scrcpy) (device

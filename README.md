@@ -10,7 +10,7 @@
 
 <a href="LICENSE"><img src="https://img.shields.io/badge/%E5%BC%80%E6%BA%90-Apache_2.0-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Apache 2.0"></a> <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows_10%2F11-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Windows 10/11"> <img src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-.NET_8-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt=".NET 8"> <img src="https://img.shields.io/badge/%E7%8A%B6%E6%80%81-%E5%8E%9F%E5%9E%8B-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="原型阶段">
 
-<sub>非官方 Windows 移植，与上游 Porthole 无隶属关系</sub>
+<sub>致敬 <a href="https://github.com/wangzan101/Porthole">Porthole</a>：沿用它的协议与设计，为 Windows 重新实现客户端</sub>
 
 中文版 · [English](README.en.md)
 
@@ -153,6 +153,6 @@ tools/                  spike、驱动修复、图标生成、打包
 
 [Apache-2.0](LICENSE)，与上游一致。第三方组件与出处声明见 [NOTICE](NOTICE)。
 
-**关于名称与图标**：Apache-2.0 授权代码，不授权商标。本项目不使用上游的「Porthole」名称与 Logo，图标也是按独立概念重新绘制的，与上游无隶属关系。
+**关于名称与图标**：Apache-2.0 授权代码，不授权商标。本项目不使用上游的「Porthole」名称与 Logo，图标按独立概念重新绘制。它是受 Porthole 启发的独立第三方实现，在此向原作者致谢。
 
 **致谢**：[Porthole](https://github.com/wangzan101/Porthole)（协议、连接流程与设计参考）、[scrcpy](https://github.com/Genymobile/scrcpy)（手机端服务与协议）、[FFmpeg](https://ffmpeg.org/)、[Avalonia](https://avaloniaui.net/)。

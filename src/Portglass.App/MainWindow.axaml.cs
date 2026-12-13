@@ -50,6 +50,7 @@ public partial class MainWindow : Window
 
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnKeyUp, RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => _controller.ReleaseHidKeys();
 
         BackButton.Click += (_, _) => SendKey(AndroidKeycode.Back);
         HomeButton.Click += (_, _) => SendKey(AndroidKeycode.Home);
@@ -422,7 +423,17 @@ public partial class MainWindow : Window
 
         if (InputMapper.TryMap(e.Key, out int keycode))
         {
-            Control.InjectKeycode(AndroidKeyAction.Down, keycode, 0, InputMapper.ToMetaState(e.KeyModifiers));
+            if (_controller.HidReady && InputMapper.TryMapToHid(e.Key, out byte usage))
+            {
+                // The virtual HID keyboard is accepted by the lock screen, which injected
+                // keycodes are not.
+                _controller.SendHidKey(InputMapper.ToHidModifiers(e.KeyModifiers), usage);
+            }
+            else
+            {
+                Control.InjectKeycode(AndroidKeyAction.Down, keycode, 0, InputMapper.ToMetaState(e.KeyModifiers));
+            }
+
             e.Handled = true;
         }
     }
@@ -442,7 +453,15 @@ public partial class MainWindow : Window
 
         if (InputMapper.TryMap(e.Key, out int keycode))
         {
-            Control.InjectKeycode(AndroidKeyAction.Up, keycode, 0, InputMapper.ToMetaState(e.KeyModifiers));
+            if (_controller.HidReady)
+            {
+                _controller.ReleaseHidKeys(InputMapper.ToHidModifiers(e.KeyModifiers));
+            }
+            else
+            {
+                Control.InjectKeycode(AndroidKeyAction.Up, keycode, 0, InputMapper.ToMetaState(e.KeyModifiers));
+            }
+
             e.Handled = true;
         }
     }

@@ -171,6 +171,48 @@ public sealed class ControlMessageWriter(Stream stream)
 
     public void RotateDevice() => Send([11]);
 
+    /// <summary>
+    /// Registers a virtual HID keyboard. Unlike INJECT_KEYCODE, UHID events come from a
+    /// kernel HID device, so the lock screen accepts them - this is what makes typing a PIN
+    /// from the PC possible (scrcpy's <c>--keyboard=uhid</c>).
+    /// </summary>
+    public void UhidCreate(int id, ushort vendorId, ushort productId, string name, ReadOnlySpan<byte> reportDescriptor)
+    {
+        byte[] nameBytes = Encoding.UTF8.GetBytes(name);
+        var buffer = new byte[1 + 2 + 2 + 2 + 1 + nameBytes.Length + 2 + reportDescriptor.Length];
+
+        buffer[0] = 12; // TYPE_UHID_CREATE
+        int o = 1;
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(o), (ushort)id); o += 2;
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(o), vendorId); o += 2;
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(o), productId); o += 2;
+        buffer[o++] = (byte)nameBytes.Length;
+        nameBytes.CopyTo(buffer, o); o += nameBytes.Length;
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(o), (ushort)reportDescriptor.Length); o += 2;
+        reportDescriptor.CopyTo(buffer.AsSpan(o));
+
+        Send(buffer);
+    }
+
+    public void UhidInput(int id, ReadOnlySpan<byte> report)
+    {
+        var buffer = new byte[1 + 2 + 2 + report.Length];
+        buffer[0] = 13; // TYPE_UHID_INPUT
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(1), (ushort)id);
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(3), (ushort)report.Length);
+        report.CopyTo(buffer.AsSpan(5));
+
+        Send(buffer);
+    }
+
+    public void UhidDestroy(int id)
+    {
+        var buffer = new byte[3];
+        buffer[0] = 14; // TYPE_UHID_DESTROY
+        BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(1), (ushort)id);
+        Send(buffer);
+    }
+
     private void Send(ReadOnlySpan<byte> message)
     {
         lock (_gate)

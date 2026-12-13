@@ -20,6 +20,7 @@ public sealed class MirrorController : IAsyncDisposable
     private volatile ScrcpySession? _session;
     private volatile string? _serial;
     private volatile bool _locked;
+    private volatile bool _hidReady;
     private AdbClient? _adb;
     private string? _deviceSerial;
     private DateTime _lastLockCheck = DateTime.MinValue;
@@ -212,6 +213,8 @@ public sealed class MirrorController : IAsyncDisposable
         _locked = await adb.IsLockedAsync(device.Serial, cancellationToken).ConfigureAwait(false);
         AppLog.Info($"connected {device.Serial}: locked={_locked}");
 
+        CreateHidKeyboard();
+
         string lockNote = _locked ? " · 已锁屏（请在手机上解锁）" : string.Empty;
 
         Report(new MirrorStatus(
@@ -233,6 +236,63 @@ public sealed class MirrorController : IAsyncDisposable
         }
 
         RemoteClipboardReceived?.Invoke(clipboard.Text);
+    }
+
+    private void CreateHidKeyboard()
+    {
+        ControlMessageWriter? control = Control;
+        if (control is null)
+        {
+            return;
+        }
+
+        try
+        {
+            control.UhidCreate(
+                HidKeyboard.DefaultId,
+                HidKeyboard.VendorId,
+                HidKeyboard.ProductId,
+                HidKeyboard.DeviceName,
+                HidKeyboard.ReportDescriptor);
+
+            _hidReady = true;
+            AppLog.Info("uhid keyboard created");
+        }
+        catch (Exception ex)
+        {
+            _hidReady = false;
+            AppLog.Warn($"uhid keyboard unavailable: {ex.Message}");
+        }
+    }
+
+    /// <summary>True when the virtual HID keyboard is registered and can type into the lock screen.</summary>
+    public bool HidReady => _hidReady;
+
+    public void SendHidKey(byte modifiers, byte usage)
+    {
+        ControlMessageWriter? control = Control;
+        if (control is null || !_hidReady)
+        {
+            return;
+        }
+
+        Span<byte> report = stackalloc byte[HidKeyboard.ReportSize];
+        HidKeyboard.WriteReport(report, modifiers, usage);
+        control.UhidInput(HidKeyboard.DefaultId, report);
+    }
+
+    /// <summary>Releases every key (all-zero report), used on key up and on focus loss.</summary>
+    public void ReleaseHidKeys(byte modifiers = 0)
+    {
+        ControlMessageWriter? control = Control;
+        if (control is null || !_hidReady)
+        {
+            return;
+        }
+
+        Span<byte> report = stackalloc byte[HidKeyboard.ReportSize];
+        HidKeyboard.WriteReport(report, modifiers, HidKeyboard.Usage.None);
+        control.UhidInput(HidKeyboard.DefaultId, report);
     }
 
     /// <summary>Pushes the host clipboard to the device (Ctrl+V).</summary>
@@ -430,6 +490,20 @@ public sealed class MirrorController : IAsyncDisposable
 
     private async Task TeardownAsync()
     {
+        if (_hidReady)
+        {
+            try
+            {
+                Control?.UhidDestroy(HidKeyboard.DefaultId);
+            }
+            catch
+            {
+                // best effort
+            }
+
+            _hidReady = false;
+        }
+
         ScrcpySession? session = _session;
         _session = null;
 

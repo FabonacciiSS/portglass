@@ -446,7 +446,8 @@ public partial class MainWindow : Window
             StatusText.Text = $"连接 {endpoint} …";
             if (!await adb.ConnectAsync(endpoint))
             {
-                StatusText.Text = $"无线连接失败：{endpoint} 不可达（常见原因：路由器开启了客户端隔离）";
+                NetworkDiagnostics.Result diagnosis = await NetworkDiagnostics.ExplainAsync(endpoint);
+                StatusText.Text = $"无线连接失败：{endpoint} 不可达 — {diagnosis.Advice}";
                 return;
             }
 

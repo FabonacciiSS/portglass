@@ -23,18 +23,17 @@
 - **看得见的小字**：H.264 硬解/软解自己选，652×1440 的屏幕上连聊天界面小字都清楚。
 - **剪贴板能过去**：电脑上复制一段中文，窗口里按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 就粘到手机上。
 
-## 为什么单独做一个 Windows 版
+## 相比 Porthole 的改进
 
-上游 [Porthole](https://github.com/wangzan101/Porthole) 是 macOS 原生应用，几乎全部构建在 Apple 专属框架上：
+[Porthole](https://github.com/wangzan101/Porthole) 是 macOS 上的原生实现，也是这个项目协议与交互设计的来源。Portglass 在它的基础上做了这些改动：
 
-| 上游用的 | Windows 上的现实 |
-|---|---|
-| AppKit（窗口、菜单栏） | 没有，换 Avalonia |
-| VideoToolbox（硬解） | 没有，换 libavcodec / Media Foundation |
-| Metal（渲染） | 没有，换 D3D11 |
-| NSPasteboard（剪贴板） | 没有，换 Win32 剪贴板 |
+- **Windows 原生窗口**：Avalonia 实现，不是浏览器套壳，也不依赖 WSL。
+- **解码路径可选**：libavcodec 软解与 D3D11VA 硬解都能跑，实测 652×1440 下软解 3.8 ms/帧。
+- **中文输入走剪贴板**：电脑上 <kbd>Ctrl</kbd>+<kbd>V</kbd> 直接写进手机，不必碰手机输入法。
+- **免安装分发**：发布目录自带 .NET 运行时，解压即用，不用先装框架。
+- **协议层有回归测试**：62 个单元测试锁住帧头、控制消息和坐标换算，改动不容易悄悄改坏。
 
-所以这不是「加一个 Windows 构建目标」，而是**重写客户端**。协议、手机端 `scrcpy-server`、连接流程与上游保持一致，UI 与解码链路全部重做。
+感谢原作者把协议细节与交互设计开源出来，这个项目因此少走了很多弯路。
 
 ## 当前状态
 
@@ -147,12 +146,12 @@ tools/                  spike、驱动修复、图标生成、打包
 
 **Portglass** = 舷窗玻璃（porthole glass）。
 
-上游叫 Porthole（船舱上的圆形舷窗），这个 Windows 客户端取「同一扇窗上的玻璃」之意：同一个意象、同一个视角，只是换了一块屏幕。图标也延续了这个隐喻——外圈是带铆钉的舷窗环，中间是手机，屏幕里仍是一扇圆窗。
+Porthole 取名自船舱上的圆形舷窗，这个 Windows 客户端取「同一扇窗上的玻璃」之意：同一个意象、同一个视角，只是换了一块屏幕。图标也延续了这个隐喻——外圈是带铆钉的舷窗环，中间是手机，屏幕里仍是一扇圆窗。
 
 ## 许可
 
-[Apache-2.0](LICENSE)，与上游一致。第三方组件与出处声明见 [NOTICE](NOTICE)。
+[Apache-2.0](LICENSE)，与 Porthole 相同。第三方组件与出处声明见 [NOTICE](NOTICE)。
 
-**关于名称与图标**：Apache-2.0 授权代码，不授权商标。本项目不使用上游的「Porthole」名称与 Logo，图标按独立概念重新绘制。它是受 Porthole 启发的独立第三方实现，在此向原作者致谢。
+**关于名称与图标**：Apache-2.0 授权代码，不授权商标。本项目不使用 Porthole 的名称与 Logo，图标按独立概念重新绘制。它是受 Porthole 启发的独立第三方实现，在此向原作者致谢。
 
 **致谢**：[Porthole](https://github.com/wangzan101/Porthole)（协议、连接流程与设计参考）、[scrcpy](https://github.com/Genymobile/scrcpy)（手机端服务与协议）、[FFmpeg](https://ffmpeg.org/)、[Avalonia](https://avaloniaui.net/)。

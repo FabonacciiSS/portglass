@@ -27,21 +27,22 @@ your mouse and keyboard.
 - **Clipboard goes across.** Copy Chinese on the PC, press <kbd>Ctrl</kbd>+<kbd>V</kbd> in the
   window, and it lands on the phone.
 
-## Why a separate Windows version
+## What Portglass adds over Porthole
 
-The upstream [Porthole](https://github.com/wangzan101/Porthole) is a macOS-native app built
-almost entirely on Apple frameworks:
+[Porthole](https://github.com/wangzan101/Porthole) is the macOS-native implementation this
+project takes its protocol and interaction design from. Portglass builds on that with:
 
-| Upstream | On Windows |
-|---|---|
-| AppKit (windows, menus) | replaced with Avalonia |
-| VideoToolbox (hardware decode) | replaced with libavcodec / Media Foundation |
-| Metal (rendering) | replaced with D3D11 |
-| NSPasteboard (clipboard) | replaced with Win32 clipboard |
+- **A native Windows window** — Avalonia, no browser shell, no WSL.
+- **A choice of decode paths** — libavcodec software and D3D11VA hardware both work;
+  measured 3.8 ms/frame at 652×1440 in software.
+- **Chinese input through the clipboard** — <kbd>Ctrl</kbd>+<kbd>V</kbd> on the PC writes
+  straight into the phone, without touching the phone's IME.
+- **No-install distribution** — the published folder bundles the .NET runtime; unzip and run.
+- **Protocol regression tests** — 62 unit tests pin the frame header, control messages and
+  coordinate mapping, so changes cannot silently break them.
 
-So this is not "add a Windows target" — it is a rewritten client. The protocol, the
-on-device `scrcpy-server` and the connection flow match upstream; the UI and decode path are
-new.
+Thanks to the original author for open-sourcing the protocol details and the interaction
+design; this project would have taken far longer without them.
 
 ## Status
 
@@ -164,19 +165,19 @@ layer asserts exact bytes, so regressions surface quickly.
 
 **Portglass** — the glass in a porthole.
 
-The upstream project is called Porthole, the round window in a ship's hull. This Windows
-client takes the glass from the same window: same idea, same framing, a different screen.
-The icon follows the metaphor — a riveted porthole ring, a phone inside it, and another
-round window on that phone's screen.
+Porthole is named after the round window in a ship's hull. This Windows client takes the
+glass from the same window: same idea, same framing, a different screen. The icon follows
+the metaphor — a riveted porthole ring, a phone inside it, and another round window on that
+phone's screen.
 
 ## License
 
-[Apache-2.0](LICENSE), same as upstream. Third-party components and attribution are listed
+[Apache-2.0](LICENSE), same as Porthole. Third-party components and attribution are listed
 in [NOTICE](NOTICE).
 
 **On the name and icon:** Apache-2.0 licenses code, not trademarks. This project does not use
-the upstream "Porthole" name or logo; the icon is an independent drawing. It is an
-independent implementation inspired by Porthole, and grateful to it.
+the "Porthole" name or logo; the icon is an independent drawing. It is an independent
+implementation inspired by Porthole, and grateful to it.
 
 **Credits:** [Porthole](https://github.com/wangzan101/Porthole) (protocol, connection
 lifecycle and design reference), [scrcpy](https://github.com/Genymobile/scrcpy) (device

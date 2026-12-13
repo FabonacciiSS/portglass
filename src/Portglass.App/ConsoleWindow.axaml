@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:Portglass.App"
+        xmlns:adb="using:Portglass.Adb"
         x:Class="Portglass.App.ConsoleWindow"
         Title="Portglass"
         Width="460" Height="380"
@@ -34,11 +34,11 @@
           </Style>
         </ListBox.Styles>
         <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="local:DeviceRow">
+          <DataTemplate x:DataType="adb:DeviceGroup">
             <Grid ColumnDefinitions="*,Auto" Margin="2,3">
               <StackPanel Spacing="2">
                 <TextBlock Text="{Binding Name}" FontSize="13" Foreground="#e8eaed" />
-                <TextBlock Text="{Binding Serial}" FontSize="11" Foreground="#8b8f96" />
+                <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="#8b8f96" />
               </StackPanel>
               <TextBlock Grid.Column="1"
                          Text="{Binding StateText}"

@@ -5,14 +5,14 @@ using Portglass.Core.Settings;
 namespace Portglass.App;
 
 /// <summary>
-/// Device console: lists what <c>adb devices -l</c> reports and opens one mirror window per
-/// device. Keeping this as the entry window is what makes "several phones at once" possible
-/// without a second process.
+/// Device console: lists one row per physical phone and opens one mirror window per device.
+/// Keeping this as the entry window is what makes "several phones at once" possible without a
+/// second process.
 /// </summary>
 public partial class ConsoleWindow : Window
 {
     private readonly SettingsStore _store = new(SettingsStore.DefaultPath);
-    private IReadOnlyList<DeviceRow> _rows = Array.Empty<DeviceRow>();
+    private IReadOnlyList<DeviceGroup> _devices = Array.Empty<DeviceGroup>();
     private PortglassSettings _settings = new();
     private int _snapshotTaken;
 
@@ -57,17 +57,17 @@ public partial class ConsoleWindow : Window
             IReadOnlyList<AdbDevice> devices = await adb.GetDevicesAsync();
             devices = await RestoreWirelessAsync(adb, devices);
 
-            _rows = devices.Select(d => new DeviceRow(d)).ToList();
-            DeviceList.ItemsSource = _rows;
+            _devices = DeviceGrouping.Group(devices, await ReadPhysicalSerialsAsync(adb, devices));
+            DeviceList.ItemsSource = _devices;
 
-            if (_rows.Count > 0)
+            if (_devices.Count > 0)
             {
                 DeviceList.SelectedIndex = 0;
             }
 
             HintText.Text = devices.Count == 0
                 ? "没有设备。请确认已开启 USB 调试并在手机上授权本机。"
-                : $"{devices.Count} 台设备";
+                : $"{_devices.Count} 台设备";
         }
         catch (Exception ex)
         {
@@ -78,6 +78,31 @@ public partial class ConsoleWindow : Window
             RefreshButton.IsEnabled = true;
             UpdateButtons();
         }
+    }
+
+    /// <summary>
+    /// The hardware serial is identical over USB and Wi-Fi, which is how the console knows two
+    /// transports are the same phone.
+    /// </summary>
+    private static async Task<Dictionary<string, string>> ReadPhysicalSerialsAsync(
+        AdbClient adb,
+        IReadOnlyList<AdbDevice> devices)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        await Task.WhenAll(devices.Where(d => d.IsOnline).Select(async device =>
+        {
+            string? physical = await adb.GetPhysicalSerialAsync(device.Serial);
+            if (!string.IsNullOrWhiteSpace(physical))
+            {
+                lock (map)
+                {
+                    map[device.Serial] = physical;
+                }
+            }
+        }));
+
+        return map;
     }
 
     /// <summary>
@@ -168,7 +193,25 @@ public partial class ConsoleWindow : Window
 
     private void UpdateButtons()
     {
-        OpenButton.IsEnabled = DeviceList.SelectedItem is DeviceRow { IsOnline: true };
+        OpenButton.IsEnabled = DeviceList.SelectedItem is DeviceGroup { IsOnline: true };
+    }
+
+    private void OpenSelected()
+    {
+        if (DeviceList.SelectedItem is not DeviceGroup { IsOnline: true } row)
+        {
+            return;
+        }
+
+        if (row.PreferredSerial.Contains(':'))
+        {
+            _settings.RememberEndpoint(row.PreferredSerial);
+            _settings.LastSerial = row.PreferredSerial;
+            _store.Save(_settings);
+        }
+
+        var window = new MainWindow(row.PreferredSerial) { Title = $"Portglass — {row.Name}" };
+        window.Show();
     }
 
     /// <summary>Fast TCP probe so a dead endpoint costs milliseconds, not adb's 20 s timeout.</summary>
@@ -193,24 +236,6 @@ public partial class ConsoleWindow : Window
         {
             return false;
         }
-    }
-
-    private void OpenSelected()
-    {
-        if (DeviceList.SelectedItem is not DeviceRow { IsOnline: true } row)
-        {
-            return;
-        }
-
-        if (row.Serial.Contains(':'))
-        {
-            _settings.RememberEndpoint(row.Serial);
-            _settings.LastSerial = row.Serial;
-            _store.Save(_settings);
-        }
-
-        var window = new MainWindow(row.Serial) { Title = $"Portglass — {row.Name}" };
-        window.Show();
     }
 
     /// <summary>
@@ -243,13 +268,4 @@ public partial class ConsoleWindow : Window
             }
         }, TimeSpan.FromMilliseconds(800));
     }
-}
-
-/// <summary>Row model for the device list.</summary>
-public sealed class DeviceRow(AdbDevice device)
-{
-    public string Name { get; } = device.DisplayName;
-    public string Serial { get; } = device.Serial;
-    public bool IsOnline { get; } = device.IsOnline;
-    public string StateText { get; } = device.IsOnline ? "已连接" : device.State;
 }

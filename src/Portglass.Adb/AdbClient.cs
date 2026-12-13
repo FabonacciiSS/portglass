@@ -243,6 +243,37 @@ public sealed class AdbClient(string adbPath)
             TimeSpan.FromSeconds(15)).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Reads the device's hardware serial, which is identical whether it is reached over USB
+    /// or over Wi-Fi - that is what lets the console show one row per phone instead of one
+    /// per adb transport.
+    /// </summary>
+    public async Task<string?> GetPhysicalSerialAsync(string serial, CancellationToken cancellationToken = default)
+    {
+        foreach (string property in new[] { "ro.serialno", "ro.boot.serialno" })
+        {
+            try
+            {
+                var result = await RunAsync(
+                    ["-s", serial, "shell", "getprop", property],
+                    cancellationToken,
+                    TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+                string value = result.StdOut.Trim();
+                if (result.Success && value.Length > 0)
+                {
+                    return value;
+                }
+            }
+            catch
+            {
+                // try the next property
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Reads the device's Wi-Fi IPv4 address, or <c>null</c> when it is not on Wi-Fi.</summary>
     public async Task<string?> GetWifiIpAsync(string serial, CancellationToken cancellationToken = default)
     {

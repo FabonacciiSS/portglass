@@ -11,6 +11,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{C94ECDCF
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PortholeWin.Core.Tests", "tests\PortholeWin.Core.Tests\PortholeWin.Core.Tests.csproj", "{B37B7811-EF97-4430-8BF9-152F9652341B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PortholeWin.Media", "src\PortholeWin.Media\PortholeWin.Media.csproj", "{CEEF8807-1D23-4FAE-B6E1-64583F16D877}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PortholeWin.Probe", "src\PortholeWin.Probe\PortholeWin.Probe.csproj", "{B54622DB-1634-477F-B275-E3A06E965291}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -28,9 +32,19 @@ Global
 		{B37B7811-EF97-4430-8BF9-152F9652341B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B37B7811-EF97-4430-8BF9-152F9652341B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B37B7811-EF97-4430-8BF9-152F9652341B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B54622DB-1634-477F-B275-E3A06E965291}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B54622DB-1634-477F-B275-E3A06E965291}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B54622DB-1634-477F-B275-E3A06E965291}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B54622DB-1634-477F-B275-E3A06E965291}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{05513082-E78F-471C-A35E-6357CBE4BAD9} = {26DF4CA3-D3B3-48EF-AB9B-73BDF1E4AECA}
 		{B37B7811-EF97-4430-8BF9-152F9652341B} = {C94ECDCF-2F85-4314-BC28-8A764B904747}
+		{CEEF8807-1D23-4FAE-B6E1-64583F16D877} = {26DF4CA3-D3B3-48EF-AB9B-73BDF1E4AECA}
+		{B54622DB-1634-477F-B275-E3A06E965291} = {26DF4CA3-D3B3-48EF-AB9B-73BDF1E4AECA}
 	EndGlobalSection
 EndGlobal

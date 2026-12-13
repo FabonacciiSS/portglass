@@ -156,6 +156,8 @@ def main() -> int:
     ap.add_argument("--max-fps", type=int, default=45)
     ap.add_argument("--out", default=str(ROOT / "build" / "spike"))
     ap.add_argument("--dump-headers", action="store_true")
+    ap.add_argument("--capture-raw", action="store_true",
+                    help="把完整的 12 字节头+负载原样落盘到 raw.bin，供 C# 侧回放")
     args = ap.parse_args()
 
     jar = VENDOR / "scrcpy-server.jar"
@@ -263,6 +265,12 @@ def main() -> int:
         log(f"6/6 采集 {args.seconds:g}s 视频流 …")
         stats = VideoStats()
         deadline = time.time() + args.seconds
+        raw_fp = None
+        if args.capture_raw:
+            raw_path = outdir / "raw.bin"
+            raw_path.write_bytes(b"")
+            raw_fp = raw_path.open("wb")
+            log(f"      原始抓包 -> {raw_path}")
         with stream_path.open("ab") as fp:
             while time.time() < deadline:
                 header = read_exact(video_sock, 12)
@@ -273,6 +281,8 @@ def main() -> int:
                 if args.dump_headers and stats.packets + stats.session_packets < 8:
                     log(f"      hdr={header.hex()}  b0=0x{b0:02x}")
                 if b0 & 0x80:
+                    if raw_fp:
+                        raw_fp.write(header)
                     w, h = struct.unpack(">II", header[4:12])
                     stats.session_packets += 1
                     stats.width, stats.height = w, h
@@ -293,6 +303,9 @@ def main() -> int:
                     break
                 # server 发的是 annex-b；原样落盘即可被 ffmpeg 解码
                 fp.write(payload)
+                if raw_fp:
+                    raw_fp.write(header)
+                    raw_fp.write(payload)
                 stats.packets += 1
                 stats.bytes += size
                 if is_config:
@@ -304,6 +317,9 @@ def main() -> int:
                     if stats.first_pts is None:
                         stats.first_pts = pts
                     stats.last_pts = pts
+
+        if raw_fp:
+            raw_fp.close()
 
         log(f"采集结果  {stats.summary()}")
         log(f"落盘      {stream_path}  ({stream_path.stat().st_size / 1024:.0f} KB)")

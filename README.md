@@ -18,6 +18,7 @@ Early prototype. The wire protocol is validated end-to-end against a real device
 | Video stream parsing (session / config / key / PTS) | ✅ working |
 | H.264 decode check via ffmpeg | ✅ working (652×1440, Constrained Baseline) |
 | C# protocol core (`VideoHeader`, `Scid`, `VideoStreamFramer`) | ✅ 24 unit tests green |
+| H.264 decode via libavcodec (D3D11VA + software) | ✅ 39/39 packets decoded from a real capture |
 | Control channel (touch / key / clipboard) | ⬜ not started |
 | Windows client (Avalonia + FFmpeg) | ⬜ not started |
 | Multi-device, wireless, tray, settings | ⬜ not started |

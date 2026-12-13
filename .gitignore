@@ -9,10 +9,11 @@ artifacts/
 publish/
 
 # Vendored binaries are fetched, never committed
-vendor/*.exe
-vendor/*.dll
-vendor/*.jar
-vendor/*.zip
+vendor/**/*.exe
+vendor/**/*.dll
+vendor/**/*.jar
+vendor/**/*.zip
+vendor/**/*.pdb
 
 # Local SDK / toolchain (large, machine specific)
 tools/dotnet/

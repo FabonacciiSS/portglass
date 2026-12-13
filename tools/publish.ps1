@@ -51,10 +51,15 @@ foreach ($name in @('adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'scrcpy-serv
 }
 
 $ffmpegSrc = Join-Path $vendor 'ffmpeg\bin'
-if (-not (Test-Path $ffmpegSrc)) { throw 'missing vendor\ffmpeg\bin - see docs/decoding.md' }
+if (-not (Test-Path $ffmpegSrc)) { throw 'missing vendor\ffmpeg\bin - run tools\fetch-ffmpeg.ps1' }
 $ffmpegOut = Join-Path $vendorOut 'ffmpeg\bin'
 New-Item -ItemType Directory -Force -Path $ffmpegOut | Out-Null
-Copy-Item (Join-Path $ffmpegSrc '*.dll') $ffmpegOut -Force
+
+# Only the libraries the app actually loads. avformat/avfilter/avdevice are unused and
+# avformat alone is ~19 MB; swresample must stay because the shared avcodec links against it.
+Get-ChildItem $ffmpegSrc -Filter '*.dll' |
+    Where-Object { $_.Name -notmatch '^av(format|filter|device)-' } |
+    ForEach-Object { Copy-Item $_.FullName $ffmpegOut -Force }
 
 $exe = Join-Path $outDir 'Portglass.exe'
 if (-not (Test-Path $exe)) { throw "publish produced no exe at $exe" }

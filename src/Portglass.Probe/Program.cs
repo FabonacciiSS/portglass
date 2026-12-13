@@ -18,6 +18,7 @@ string? adbPath = null;
 string? serverJar = null;
 string? sendKey = null;
 string? tap = null;
+string? clipboardTest = null;
 
 for (int i = 0; i < args.Length; i++)
 {
@@ -35,6 +36,7 @@ for (int i = 0; i < args.Length; i++)
         case "--server": serverJar = args[++i]; break;
         case "--send-key": sendKey = args[++i]; break;
         case "--tap": tap = args[++i]; break;
+        case "--clipboard-test": clipboardTest = args[++i]; break;
         case "-h" or "--help":
             PrintHelp();
             return 0;
@@ -70,7 +72,7 @@ using (decoder)
 
     if (live)
     {
-        return await RunLiveAsync(decoder, stats, outDir, maxFrames, seconds, serial, adbPath, serverJar, sendKey, tap);
+        return await RunLiveAsync(decoder, stats, outDir, maxFrames, seconds, serial, adbPath, serverJar, sendKey, tap, clipboardTest);
     }
 
     if (input is null)
@@ -103,7 +105,8 @@ static async Task<int> RunLiveAsync(
     string? adbPath,
     string? serverJar,
     string? sendKey,
-    string? tap)
+    string? tap,
+    string? clipboardTest)
 {    string adb = ResolveAdb(adbPath);
     string jar = ResolveServerJar(serverJar);
     Console.WriteLine($"adb      {adb}");
@@ -156,8 +159,7 @@ static async Task<int> RunLiveAsync(
         await Task.Delay(400);
     }
 
-    (int X, int Y)? tapPoint = null;
-    if (!string.IsNullOrEmpty(tap))
+    (int X, int Y)? tapPoint = null;    if (!string.IsNullOrEmpty(tap))
     {
         string[] parts = tap.Split(',');
         if (parts.Length != 2 || !int.TryParse(parts[0], out int tx) || !int.TryParse(parts[1], out int ty))
@@ -167,6 +169,55 @@ static async Task<int> RunLiveAsync(
         }
 
         tapPoint = (tx, ty);
+    }
+
+    if (!string.IsNullOrEmpty(clipboardTest))
+    {
+        if (session.Control is null)
+        {
+            Console.Error.WriteLine("没有控制通道，无法测试剪贴板");
+            return 7;
+        }
+
+        var received = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        void Handler(DeviceMessage message)
+        {
+            if (message is ClipboardMessage clip)
+            {
+                received.TrySetResult(clip.Text);
+            }
+        }
+
+        session.DeviceMessageReceived += Handler;
+        try
+        {
+            Console.WriteLine($"clipboard set -> {clipboardTest}");
+            session.Control.SetClipboard(1, clipboardTest, paste: false);
+            await Task.Delay(500);
+            session.Control.GetClipboard(0);
+
+            Task completed = await Task.WhenAny(received.Task, Task.Delay(5000));
+            if (completed != received.Task)
+            {
+                Console.Error.WriteLine("剪贴板回环失败：设备没有回复");
+                return 8;
+            }
+
+            string? got = await received.Task;
+            Console.WriteLine($"clipboard got <- {got}");
+            bool match = string.Equals(got, clipboardTest, StringComparison.Ordinal);
+            Console.WriteLine(match ? "剪贴板回环 OK" : "剪贴板回环内容不一致");
+            Console.WriteLine(match ? "RESULT=CLIPBOARD_OK" : "RESULT=CLIPBOARD_MISMATCH");
+            if (!match)
+            {
+                return 8;
+            }
+        }
+        finally
+        {
+            session.DeviceMessageReceived -= Handler;
+        }
     }
 
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));

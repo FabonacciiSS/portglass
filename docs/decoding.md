@@ -9,8 +9,23 @@
 | Demuxer | none | scrcpy already gives us framed access units; libavformat would only add buffering |
 | Output | BGRA | what `DXGI_FORMAT_B8G8R8A8_UNORM` and Avalonia `WriteableBitmap` expect |
 
-DLLs live in `vendor/ffmpeg/bin` (gitignored, fetched separately). The decoder resolves them
-by walking up from the executable looking for `vendor/ffmpeg/bin`, or via `PORTGLASS_FFMPEG`.
+DLLs live in `vendor/ffmpeg/bin` (gitignored, fetched by `tools/fetch-ffmpeg.ps1`). The
+decoder resolves them by walking up from the executable looking for `vendor/ffmpeg/bin`, or
+via `PORTGLASS_FFMPEG`.
+
+### Which DLLs are actually needed
+
+| Library | Size | Why |
+|---|---|---|
+| `avcodec-62.dll` | 89.5 MB | the decoder itself |
+| `avutil-60.dll` | 2.9 MB | core helpers, required by everything |
+| `swscale-9.dll` | 12.4 MB | NV12/yuv420p → BGRA |
+| `swresample-6.dll` | 0.7 MB | **not called directly**, but the shared `avcodec` build links against it |
+
+`avformat`, `avfilter` and `avdevice` are not shipped: the app never calls them, and
+`avformat` alone is 19 MB. Removing `swresample` instead breaks every decode call with a bare
+`NotSupportedException`, because the DLL load fails at `avcodec_find_decoder` time — that is
+how the dependency was discovered.
 
 ## Verified
 

@@ -56,7 +56,8 @@ A working prototype, not a shippable product.
 | Live native window (Avalonia + WriteableBitmap) | ✅ |
 | Mouse, keyboard, back/home/recents | ✅ |
 | Clipboard: PC → phone | ✅ |
-| Clipboard: phone → PC | ⬜ |
+| Clipboard: phone → PC | ✅ |
+| Reconnect and first-frame watchdog | ✅ |
 | Multi-device, wireless, tray, persisted settings | ⬜ |
 | Installer (MSIX), code signing | ⬜ |
 
@@ -71,6 +72,7 @@ Tested on: **HUAWEI Mate 40 Pro (OCE-AN10, HarmonyOS 4 / Android 12 base, SDK 31
 | Middle click | home |
 | Wheel | scroll |
 | <kbd>Ctrl</kbd>+<kbd>V</kbd> | paste the PC clipboard into the phone |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> | copy the phone selection back to the PC |
 | Bottom <kbd>‹</kbd> <kbd>⌂</kbd> <kbd>▢</kbd> | back / home / recents |
 
 ## Requirements
@@ -87,13 +89,18 @@ Tested on: **HUAWEI Mate 40 Pro (OCE-AN10, HarmonyOS 4 / Android 12 base, SDK 31
 .\tools\run-app.ps1         # build and launch
 ```
 
-Self-contained build (~230 MB) with an optional zip:
+Self-contained build (~210 MB) with an optional zip:
 
 ```powershell
 .\tools\publish.ps1 -Zip
 ```
 
-The FFmpeg shared libraries go into `vendor\ffmpeg\bin`; see [docs/decoding.md](docs/decoding.md).
+The FFmpeg shared libraries are fetched by a script that keeps only the four DLLs the app
+loads (~105 MB):
+
+```powershell
+.\tools\fetch-ffmpeg.ps1
+```
 
 ## Troubleshooting
 
@@ -123,11 +130,11 @@ The apphost cannot find a runtime installed outside the default location. Launch
 
 ## Roadmap
 
-- [ ] Clipboard in both directions
+- [x] Clipboard in both directions
 - [ ] Multi-device: one window per phone, a console to manage them
 - [ ] Wireless debugging in the UI
-- [ ] Slim down FFmpeg (drop unused `avformat`, trim codecs: 230 MB → ~120 MB)
-- [ ] First-frame watchdog and automatic reconnect
+- [~] Slim down FFmpeg: unused `avformat` dropped (19 MB); going further needs a custom build
+- [x] First-frame watchdog and automatic reconnect
 - [ ] MSIX packaging and signing
 
 ## Technical notes

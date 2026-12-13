@@ -49,12 +49,14 @@ public sealed class ScrcpySession : IAsyncDisposable
         {
             _control = new ControlMessageWriter(controlClient.GetStream());
 
-            // The device pushes messages (clipboard, acks) on the same socket. Nobody reads
-            // them today, but leaving them unread eventually blocks the device's writer, so
-            // drain continuously and throw the bytes away.
-            _drainTask = Task.Run(() => DrainControlAsync(controlClient, _drainCts.Token));
+            // The device pushes clipboard updates and acks on the same socket. They must be
+            // read continuously, otherwise the device's writer eventually blocks.
+            _drainTask = Task.Run(() => ReadDeviceMessagesAsync(controlClient, _drainCts.Token));
         }
     }
+
+    /// <summary>Raised for every message the device pushes (clipboard, ack, UHID output).</summary>
+    public event Action<DeviceMessage>? DeviceMessageReceived;
 
     /// <summary>Writes touch/key/clipboard events; <c>null</c> when no control socket exists.</summary>
     public ControlMessageWriter? Control => _control;
@@ -192,19 +194,27 @@ public sealed class ScrcpySession : IAsyncDisposable
         return (name, codec);
     }
 
-    private static async Task DrainControlAsync(TcpClient client, CancellationToken cancellationToken)
+    private async Task ReadDeviceMessagesAsync(TcpClient client, CancellationToken cancellationToken)
     {
-        var buffer = new byte[4096];
+        var reader = new DeviceMessageReader(client.GetStream());
 
         try
         {
-            Stream stream = client.GetStream();
             while (!cancellationToken.IsCancellationRequested)
             {
-                int read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-                if (read <= 0)
+                DeviceMessage? message = await reader.TryReadAsync(cancellationToken).ConfigureAwait(false);
+                if (message is null)
                 {
                     break;
+                }
+
+                try
+                {
+                    DeviceMessageReceived?.Invoke(message);
+                }
+                catch (Exception)
+                {
+                    // A subscriber must not be able to kill the reader.
                 }
             }
         }

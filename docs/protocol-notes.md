@@ -106,6 +106,19 @@ Types in 5.0.1 (`ControlMessage.java`):
 Device → client messages (clipboard push, acks) arrive on the **same** control socket and
 must be drained continuously, otherwise the socket buffer eventually blocks the device.
 
+### Device → client layout (verified against `DeviceMessageWriter`)
+
+| Message | Layout |
+|---|---|
+| CLIPBOARD (0) | `type(1) length(4) utf8` (max 256 KiB - 5) |
+| ACK_CLIPBOARD (1) | `type(1) sequence(8)` |
+| UHID_OUTPUT (2) | `type(1) id(2) length(2) data` |
+
+Clipboard is therefore fully bidirectional: `SET_CLIPBOARD` writes the device clipboard,
+and the device pushes `CLIPBOARD` whenever it changes (the server runs with
+`clipboard_autosync` on by default). Ignore an incoming text that equals the one you just
+pushed, or a paste will ping-pong forever.
+
 ### Byte layouts (verified against `ControlMessageReader` in 5.0.1)
 
 All integers big-endian. A lone type byte is a whole message for `EXPAND_*`, `COLLAPSE_PANELS`,

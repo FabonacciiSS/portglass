@@ -6,30 +6,99 @@ using Portglass.Media;
 namespace Portglass.App;
 
 /// <summary>
-/// Owns the device session and the decode loop. Frames are pushed to subscribers on a
-/// background thread; the UI is responsible for marshalling.
+/// Owns the device session, the decode loop and the reconnect policy. Frames and status
+/// updates are raised on a background thread; the UI marshals them.
 /// </summary>
 public sealed class MirrorController : IAsyncDisposable
 {
+    private const int FirstFrameTimeoutSeconds = 10;
+    private const int MaxReconnectDelaySeconds = 10;
+
     private readonly object _gate = new();
-    private ScrcpySession? _session;
-    private FfmpegVideoDecoder? _decoder;
     private CancellationTokenSource? _cts;
-    private Task? _loop;
+    private Task? _supervisor;
+    private volatile ScrcpySession? _session;
+    private FfmpegVideoDecoder? _decoder;
+    private long _clipboardSequence;
+    private string? _lastPushedClipboard;
 
     public event Action<DecodedFrame>? FrameDecoded;
     public event Action<MirrorStatus>? StatusChanged;
+    public event Action<string>? RemoteClipboardReceived;
 
     public string? DeviceName { get; private set; }
-    public bool IsRunning => _loop is { IsCompleted: false };
-
-    /// <summary>Control channel writer; <c>null</c> until connected with a control socket.</summary>
-    public ControlMessageWriter? Control => _session?.Control;
-
     public int VideoWidth { get; private set; }
     public int VideoHeight { get; private set; }
 
-    public async Task StartAsync(string? serial = null, CancellationToken cancellationToken = default)
+    /// <summary>Control channel writer; <c>null</c> while disconnected.</summary>
+    public ControlMessageWriter? Control => _session?.Control;
+
+    public Task StartAsync(string? serial = null, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (_supervisor is { IsCompleted: false })
+            {
+                return Task.CompletedTask;
+            }
+
+            _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _supervisor = Task.Run(() => SuperviseAsync(serial, _cts.Token));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Connect → decode → on any failure, rebuild the whole session. A scrcpy session cannot
+    /// be resumed: reverse rule, server process and both sockets all have to be recreated.
+    /// </summary>
+    private async Task SuperviseAsync(string? serial, CancellationToken cancellationToken)
+    {
+        int attempt = 0;
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                Report(attempt == 0
+                    ? new MirrorStatus("正在连接设备…", 0, 0, 0, 0)
+                    : new MirrorStatus($"正在重连（第 {attempt} 次）…", VideoWidth, VideoHeight, 0, 0));
+
+                await ConnectAsync(serial, cancellationToken).ConfigureAwait(false);
+                attempt = 0;
+
+                await DecodeLoopAsync(cancellationToken).ConfigureAwait(false);
+                Report(new MirrorStatus("连接已断开，准备重连…", VideoWidth, VideoHeight, 0, 0));
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                Report(new MirrorStatus($"连接失败：{ex.Message}", VideoWidth, VideoHeight, 0, 0));
+            }
+            finally
+            {
+                await TeardownAsync().ConfigureAwait(false);
+            }
+
+            int delaySeconds = Math.Min(MaxReconnectDelaySeconds, 1 << Math.Min(attempt, 4)); // 1,2,4,8,10
+            attempt++;
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
+
+    private async Task ConnectAsync(string? serial, CancellationToken cancellationToken)
     {
         string adbPath = AdbClient.LocateAdb()
             ?? throw new FileNotFoundException("adb.exe not found; run tools/fetch-vendor.ps1");
@@ -57,17 +126,15 @@ public sealed class MirrorController : IAsyncDisposable
             throw new AdbException($"设备状态为 {device.State}，需要为 device（在手机上点「允许 USB 调试」）");
         }
 
-        // Frames have to be read back to the CPU for WriteableBitmap, so software decoding is
-        // measurably faster than D3D11VA + av_hwframe_transfer_data. Set PORTGLASS_HW=1 to
-        // experiment with the hardware path (it only wins once rendering is zero-copy).
+        // Frames are read back to the CPU for WriteableBitmap, so software decoding is
+        // measurably faster than D3D11VA + av_hwframe_transfer_data. PORTGLASS_HW=1 opts into
+        // the hardware path for experiments.
         bool preferHardware = Environment.GetEnvironmentVariable("PORTGLASS_HW") == "1";
-
-        Report(new MirrorStatus($"连接 {device.DisplayName} ...", 0, 0, 0, 0));
 
         var session = await ScrcpySession.ConnectAsync(
             adb, device.Serial, jar,
             options: new ScrcpyServerOptions(),
-            log: message => Report(new MirrorStatus(message, 0, 0, 0, 0)),
+            log: message => Report(new MirrorStatus(message, VideoWidth, VideoHeight, 0, 0)),
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         if (!FfmpegVideoDecoder.TryCreate(preferHardware, ffmpegRoot, out var decoder, out string error))
@@ -76,23 +143,62 @@ public sealed class MirrorController : IAsyncDisposable
             throw new InvalidOperationException($"解码器创建失败：{error}");
         }
 
-        DeviceName = session.DeviceName;
+        session.DeviceMessageReceived += OnDeviceMessage;
 
+        DeviceName = session.DeviceName;
         _session = session;
         _decoder = decoder;
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _loop = Task.Run(() => DecodeLoopAsync(session, decoder!, _cts.Token));
 
         Report(new MirrorStatus(
             $"已连接 {session.DeviceName} · {session.Codec.ToDisplayName()} · {(decoder!.IsHardware ? "hw" : "sw")}",
-            0, 0, 0, 0));    }
+            VideoWidth, VideoHeight, 0, 0));
+    }
 
-    private async Task DecodeLoopAsync(ScrcpySession session, FfmpegVideoDecoder decoder, CancellationToken cancellationToken)
+    private void OnDeviceMessage(DeviceMessage message)
     {
+        if (message is not ClipboardMessage clipboard)
+        {
+            return;
+        }
+
+        // Ignore the echo of what we just pushed, otherwise a paste ping-pongs forever.
+        if (string.Equals(clipboard.Text, _lastPushedClipboard, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        RemoteClipboardReceived?.Invoke(clipboard.Text);
+    }
+
+    /// <summary>Pushes the host clipboard to the device (Ctrl+V).</summary>
+    public void SendClipboard(string text, bool paste = true)
+    {
+        ControlMessageWriter? control = Control;
+        if (control is null || string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        _lastPushedClipboard = text;
+        control.SetClipboard(Interlocked.Increment(ref _clipboardSequence), text, paste);
+    }
+
+    /// <summary>Asks the device to copy the current selection and send its clipboard back.</summary>
+    public void RequestClipboardCopy()
+    {
+        Control?.GetClipboard(1); // COPY_KEY_COPY
+    }
+
+    private async Task DecodeLoopAsync(CancellationToken cancellationToken)
+    {
+        ScrcpySession session = _session ?? throw new InvalidOperationException("no session");
+        FfmpegVideoDecoder decoder = _decoder ?? throw new InvalidOperationException("no decoder");
+
         var framer = new VideoStreamFramer(session.VideoStream);
         byte[]? pendingConfig = null;
+        bool receivedAnything = false;
 
-        int width = 0, height = 0;
+        int width = VideoWidth, height = VideoHeight;
         int frames = 0;
         var windowStart = Stopwatch.StartNew();
         var windowFrames = 0;
@@ -103,14 +209,18 @@ public sealed class MirrorController : IAsyncDisposable
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                VideoHeader? header = await framer.TryReadHeaderAsync(cancellationToken).ConfigureAwait(false);
+                VideoHeader? header = receivedAnything
+                    ? await framer.TryReadHeaderAsync(cancellationToken).ConfigureAwait(false)
+                    : await ReadFirstPacketAsync(framer, cancellationToken).ConfigureAwait(false);
+
                 if (header is null)
                 {
-                    Report(new MirrorStatus("视频流结束（设备可能已断开）", width, height, 0, 0));
-                    break;
+                    return; // stream closed: the supervisor will reconnect
                 }
 
+                receivedAnything = true;
                 var h = header.Value;
+
                 if (h.Kind == VideoPacketKind.Session)
                 {
                     width = h.Width;
@@ -177,6 +287,44 @@ public sealed class MirrorController : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The first read gets a deadline: a session that connects but never sends a frame would
+    /// otherwise sit on a black window forever.
+    /// </summary>
+    private static async Task<VideoHeader?> ReadFirstPacketAsync(
+        VideoStreamFramer framer,
+        CancellationToken cancellationToken)
+    {
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        watchdog.CancelAfter(TimeSpan.FromSeconds(FirstFrameTimeoutSeconds));
+
+        try
+        {
+            return await framer.TryReadHeaderAsync(watchdog.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"首帧超时（{FirstFrameTimeoutSeconds} 秒内没有收到视频数据）");
+        }
+    }
+
+    private async Task TeardownAsync()
+    {
+        ScrcpySession? session = _session;
+        _session = null;
+
+        FfmpegVideoDecoder? decoder = _decoder;
+        _decoder = null;
+
+        if (session is not null)
+        {
+            session.DeviceMessageReceived -= OnDeviceMessage;
+            await session.DisposeAsync().ConfigureAwait(false);
+        }
+
+        decoder?.Dispose();
+    }
+
     private void Report(MirrorStatus status) => StatusChanged?.Invoke(status);
 
     private static string? LocateServerJar()
@@ -199,29 +347,23 @@ public sealed class MirrorController : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         CancellationTokenSource? cts;
-        Task? loop;
-        ScrcpySession? session;
-        FfmpegVideoDecoder? decoder;
+        Task? supervisor;
 
         lock (_gate)
         {
             cts = _cts;
-            loop = _loop;
-            session = _session;
-            decoder = _decoder;
+            supervisor = _supervisor;
             _cts = null;
-            _loop = null;
-            _session = null;
-            _decoder = null;
+            _supervisor = null;
         }
 
         cts?.Cancel();
 
-        if (loop is not null)
+        if (supervisor is not null)
         {
             try
             {
-                await loop.ConfigureAwait(false);
+                await supervisor.ConfigureAwait(false);
             }
             catch
             {
@@ -229,12 +371,7 @@ public sealed class MirrorController : IAsyncDisposable
             }
         }
 
-        if (session is not null)
-        {
-            await session.DisposeAsync().ConfigureAwait(false);
-        }
-
-        decoder?.Dispose();
+        await TeardownAsync().ConfigureAwait(false);
         cts?.Dispose();
     }
 }

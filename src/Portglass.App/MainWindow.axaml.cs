@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -20,7 +21,6 @@ public partial class MainWindow : Window
     private int _renderQueued;
     private int _snapshotTaken;
     private bool _touchDown;
-    private long _clipboardSequence;
 
     public MainWindow()
     {
@@ -29,6 +29,7 @@ public partial class MainWindow : Window
 
         _controller.FrameDecoded += OnFrameDecoded;
         _controller.StatusChanged += OnStatusChanged;
+        _controller.RemoteClipboardReceived += OnRemoteClipboard;
 
         VideoImage.PointerPressed += OnPointerPressed;
         VideoImage.PointerMoved += OnPointerMoved;
@@ -81,6 +82,26 @@ public partial class MainWindow : Window
     private void OnStatusChanged(MirrorStatus status)
     {
         Dispatcher.UIThread.Post(() => StatusText.Text = status.Message);
+    }
+
+    /// <summary>The phone's clipboard changed; mirror it onto this computer.</summary>
+    private void OnRemoteClipboard(string text)
+    {
+        Dispatcher.UIThread.Post(async () =>
+        {
+            try
+            {
+                IClipboard? clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+                if (clipboard is not null && !string.IsNullOrEmpty(text))
+                {
+                    await clipboard.SetTextAsync(text);
+                }
+            }
+            catch
+            {
+                // clipboard access can fail if another process holds it; not fatal
+            }
+        });
     }
 
     // ---------------------------------------------------------------- rendering
@@ -321,7 +342,15 @@ public partial class MainWindow : Window
         // non-ASCII text, since INJECT_TEXT only handles characters KeyCharacterMap knows.
         if (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
-            _ = PasteClipboardAsync();
+            _ = PasteToDeviceAsync();
+            e.Handled = true;
+            return;
+        }
+
+        // Ctrl+C asks the device to copy its current selection and pushes the result back.
+        if (e.Key == Key.C && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            _controller.RequestClipboardCopy();
             e.Handled = true;
             return;
         }
@@ -340,7 +369,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if (e.Key is Key.V or Key.C && e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             e.Handled = true;
             return;
@@ -365,22 +394,13 @@ public partial class MainWindow : Window
         control.InjectKeycode(AndroidKeyAction.Up, keycode);
     }
 
-    private async Task PasteClipboardAsync()
+    private async Task PasteToDeviceAsync()
     {
-        ControlMessageWriter? control = Control;
-        if (control is null)
-        {
-            return;
-        }
-
         string? text = await ReadClipboardTextAsync();
-        if (string.IsNullOrEmpty(text))
+        if (!string.IsNullOrEmpty(text))
         {
-            return;
+            _controller.SendClipboard(text);
         }
-
-        long sequence = Interlocked.Increment(ref _clipboardSequence);
-        control.SetClipboard(sequence, text, paste: true);
     }
 
     private async Task<string?> ReadClipboardTextAsync()

@@ -388,6 +388,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        // While locked, injected touches are ignored by the keyguard - but a click can at
+        // least wake the screen so the lock panel becomes usable.
+        if (_controller.IsLocked)
+        {
+            _ = _controller.WakeAsync();
+            e.Handled = true;
+            return;
+        }
+
         PointerPoint point = e.GetCurrentPoint(VideoImage);
         PointerPointProperties props = point.Properties;
 

@@ -219,6 +219,7 @@ public sealed class MirrorController : IAsyncDisposable
         _locked = await adb.IsLockedAsync(device.Serial, cancellationToken).ConfigureAwait(false);
         AppLog.Info($"connected {device.Serial}: locked={_locked}");
         LockChanged?.Invoke(_locked);
+        StartLockWatcher(adb, device.Serial, cancellationToken);
 
         CreateHidKeyboard();
 
@@ -274,6 +275,26 @@ public sealed class MirrorController : IAsyncDisposable
 
     /// <summary>True when the virtual HID keyboard is registered and can type into the lock screen.</summary>
     public bool HidReady => _hidReady;
+
+    /// <summary>Turns the phone screen on; used when the user clicks the black mirror while locked.</summary>
+    public async Task WakeAsync()
+    {
+        AdbClient? adb = _adb;
+        string? serial = _deviceSerial;
+        if (adb is null || serial is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await adb.WakeUpAsync(serial).ConfigureAwait(false);
+        }
+        catch
+        {
+            // best effort
+        }
+    }
 
     public void SendHidKey(byte modifiers, byte usage)
     {
@@ -399,42 +420,6 @@ public sealed class MirrorController : IAsyncDisposable
                     double fps = windowFrames / seconds;
                     double avgMs = windowPackets > 0 ? windowMs / windowPackets : 0;
 
-                    // Re-check the keyguard now and then so the hint disappears once the user
-                    // unlocks the phone, without running dumpsys every second.
-                    if (_locked && DateTime.UtcNow - _lastLockCheck > TimeSpan.FromSeconds(3))
-                    {
-                        _lastLockCheck = DateTime.UtcNow;
-                        AdbClient? adbForLock = _adb;
-                        string? serialForLock = _deviceSerial;
-                        if (adbForLock is not null && serialForLock is not null)
-                        {
-                            bool wasLocked = _locked;
-                            _locked = await adbForLock.IsLockedAsync(serialForLock, cancellationToken)
-                                .ConfigureAwait(false);
-
-                            if (wasLocked != _locked)
-                            {
-                                AppLog.Info($"lock state changed: {_locked}");
-                                LockChanged?.Invoke(_locked);
-
-                                if (!_locked)
-                                {
-                                    // The keyguard surface is black and the encoder may have
-                                    // gone idle behind it; ask for a fresh keyframe so the
-                                    // mirror shows the unlocked screen immediately.
-                                    try
-                                    {
-                                        Control?.ResetVideo();
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        AppLog.Warn($"reset video failed: {ex.Message}");
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     string lockNote = _locked ? " · 已锁屏（请在手机上解锁）" : string.Empty;
 
                     Report(new MirrorStatus(
@@ -542,7 +527,20 @@ public sealed class MirrorController : IAsyncDisposable
                     AppLog.Info($"lock state changed: {locked}");
                     LockChanged?.Invoke(locked);
 
-                    if (!locked)
+                    if (locked)
+                    {
+                        // The phone was just locked (power button or timeout): light the screen
+                        // so the lock panel has something to act on.
+                        try
+                        {
+                            await adb.WakeUpAsync(serial, token).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            AppLog.Warn($"wake after lock failed: {ex.Message}");
+                        }
+                    }
+                    else
                     {
                         Control?.ResetVideo();
                     }
@@ -561,6 +559,14 @@ public sealed class MirrorController : IAsyncDisposable
 
     private async Task TeardownAsync()
     {
+        try
+        {
+            _lockCts?.Cancel();
+        }
+        catch
+        {
+            // best effort
+        }
         if (_hidReady)
         {
             try

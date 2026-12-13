@@ -19,7 +19,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $assets = Join-Path $root 'assets'
 New-Item -ItemType Directory -Force -Path $assets | Out-Null
 
-$ink = [System.Drawing.Color]::FromArgb(255, 11, 13, 18)     # near-black
+$ink = [System.Drawing.Color]::FromArgb(255, 5, 6, 10)       # near-pure black
 $paper = [System.Drawing.Color]::FromArgb(255, 255, 255, 255)
 
 function New-RoundedPath([double]$x, [double]$y, [double]$w, [double]$h, [double]$r) {
@@ -67,8 +67,10 @@ function New-IconBitmap([int]$size) {
     Fill-Circle $g $cx $cy $innerR $paper
 
     if ($detailed) {
+        # Dots sit on the centreline of the band: (outerR + innerR) / 2, so the black margin
+        # outside and inside each dot is the same.
         $dotR = 7.0 * $insetScale * $k
-        $dotOrbit = 114 * $insetScale * $k
+        $dotOrbit = ($outerR + $innerR) / 2
         for ($i = 0; $i -lt 8; $i++) {
             $angle = $i * [Math]::PI / 4
             $dx = $cx + $dotOrbit * [Math]::Cos($angle)
@@ -98,9 +100,11 @@ function New-IconBitmap([int]$size) {
     $brush.Dispose()
 
     if ($detailed) {
-        # the porthole ring
-        $ringR = 29 * $insetScale * $k
-        $stroke = [Math]::Max(1.6, 9 * $insetScale * $k)
+        # Ring: 29 is the OUTER radius, so the stroke has to be drawn inside it. Without
+        # this the ring's outer edge reaches the screen edge and the white margin vanishes.
+        $ringOuter = 29 * $insetScale * $k
+        $stroke = [Math]::Max(1.2, 9 * $insetScale * $k)
+        $ringR = $ringOuter - $stroke / 2
         $pen = New-Object System.Drawing.Pen $ink, ([float]$stroke)
         $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
         $g.DrawEllipse($pen, [float]($cx - $ringR), [float]($cy - $ringR), [float]($ringR * 2), [float]($ringR * 2))

@@ -8,6 +8,12 @@
 
 在一台 Windows 电脑上开一个原生窗口，实时看到并操作通过 USB 连接的安卓手机。
 
+<a href="../../releases/latest/download/Portglass.exe">
+  <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows_x64_%E5%8D%95%E6%96%87%E4%BB%B6-1D1D1F?style=for-the-badge&labelColor=3A3A3C" alt="下载 Windows 版">
+</a>
+
+<sub>约 92 MB · 首次运行会把运行环境解压到本地 · 未签名，SmartScreen 提示时选「更多信息 → 仍要运行」</sub>
+
 <a href="LICENSE"><img src="https://img.shields.io/badge/%E5%BC%80%E6%BA%90-Apache_2.0-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Apache 2.0"></a> <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows_10%2F11-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Windows 10/11"> <img src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-.NET_8-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt=".NET 8"> <img src="https://img.shields.io/badge/%E7%8A%B6%E6%80%81-%E5%8E%9F%E5%9E%8B-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="原型阶段">
 
 <sub>致敬 <a href="https://github.com/wangzan101/Porthole">Porthole</a>：沿用它的协议与设计，为 Windows 重新实现客户端</sub>
@@ -81,11 +87,13 @@
 .\tools\run-app.ps1         # 构建并启动窗口
 ```
 
-打包成不依赖 .NET 的目录（约 210 MB）：
+打包成可下载的**单文件 exe**（约 92 MB）：
 
 ```powershell
-.\tools\publish.ps1 -Zip
+.\tools\publish.ps1
 ```
+
+它会把 adb、scrcpy-server 和 FFmpeg 打进 exe，首次运行时解压到 `%LOCALAPPDATA%\Portglass\runtime`。需要旧的目录版（便于调试）时加 `-Folder`。
 
 FFmpeg 共享库用脚本拉取，只取需要的四个 DLL（约 105 MB）：
 

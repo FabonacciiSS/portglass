@@ -9,6 +9,12 @@
 A native window that shows your USB-connected Android phone, live, and lets you use it with
 your mouse and keyboard.
 
+<a href="../../releases/latest/download/Portglass.exe">
+  <img src="https://img.shields.io/badge/download-Windows_x64_single_exe-1D1D1F?style=for-the-badge&labelColor=3A3A3C" alt="Download for Windows">
+</a>
+
+<sub>~92 MB · the first launch unpacks the runtime locally · unsigned, so SmartScreen needs "More info → Run anyway"</sub>
+
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Apache 2.0"></a> <img src="https://img.shields.io/badge/platform-Windows_10%2F11-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="Windows 10/11"> <img src="https://img.shields.io/badge/runtime-.NET_8-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt=".NET 8"> <img src="https://img.shields.io/badge/status-prototype-1D1D1F?labelColor=3A3A3C&color=1D1D1F" alt="prototype">
 
 <sub>A tribute to <a href="https://github.com/wangzan101/Porthole">Porthole</a> — same protocol, same design, rewritten for Windows</sub>
@@ -91,11 +97,15 @@ Tested on: **HUAWEI Mate 40 Pro (OCE-AN10, HarmonyOS 4 / Android 12 base, SDK 31
 .\tools\run-app.ps1         # build and launch
 ```
 
-Self-contained build (~210 MB) with an optional zip:
+Self-contained **single-file exe** (~92 MB):
 
 ```powershell
-.\tools\publish.ps1 -Zip
+.\tools\publish.ps1
 ```
+
+It bundles adb, scrcpy-server and FFmpeg into the exe and unpacks them to
+`%LOCALAPPDATA%\Portglass\runtime` on first launch. Use `-Folder` for the old layout when
+debugging.
 
 The FFmpeg shared libraries are fetched by a script that keeps only the four DLLs the app
 loads (~105 MB):

@@ -44,55 +44,65 @@
     <!-- Shown while the phone is locked: the keyguard is protected from capture on Android 12+,
          so the mirror is black and the PIN has to be typed blind. This panel turns that into a
          normal PIN prompt on the PC. -->
+    <!-- Anchored to the bottom instead of covering the screen: the phone's lock screen IS
+         capturable on this device, so the user needs to see it (whether the PIN pad is up,
+         how many dots the phone shows) while using the PC keypad. -->
     <Border Name="LockOverlay"
             Grid.Row="0"
             IsVisible="False"
-            Background="#F20E0E10">
-      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="340">
-        <TextBlock Text="手机已锁屏"
-                   FontSize="20"
-                   FontWeight="SemiBold"
-                   Foreground="#f0f0f0"
-                   HorizontalAlignment="Center" />
-        <TextBlock Text="点击下方键盘，或直接用电脑键盘输入 PIN"
-                   FontSize="13"
-                   Foreground="#9aa0a6"
-                   TextWrapping="Wrap"
-                   TextAlignment="Center" />
+            Background="Transparent"
+            VerticalAlignment="Bottom"
+            HorizontalAlignment="Center"
+            Margin="0,0,0,10">
+      <Border Background="#E817171A" CornerRadius="12" Padding="18,12" BorderBrush="#2a2c33" BorderThickness="1">
+        <StackPanel Spacing="8" MaxWidth="340">
+          <TextBlock Text="手机已锁屏"
+                     FontSize="15"
+                     FontWeight="SemiBold"
+                     Foreground="#f0f0f0"
+                     HorizontalAlignment="Center" />
 
-        <Border Background="#17171a" CornerRadius="8" Padding="24,10" HorizontalAlignment="Center" MinWidth="220">
-          <TextBlock Name="PinDots"
-                     Text=""
-                     FontSize="24"
-                     Foreground="#e8eaed"
-                     HorizontalAlignment="Center"
-                     MinHeight="30" />
-        </Border>
+          <Border Background="#0e0e10" CornerRadius="6" Padding="18,6" HorizontalAlignment="Center" MinWidth="200">
+            <TextBlock Name="PinDots"
+                       Text=""
+                       FontSize="20"
+                       Foreground="#e8eaed"
+                       HorizontalAlignment="Center"
+                       MinHeight="26" />
+          </Border>
 
-        <Grid Name="PinPad"
-              HorizontalAlignment="Center"
-              RowDefinitions="Auto,Auto,Auto,Auto"
-              ColumnDefinitions="Auto,Auto,Auto">
-          <Button Grid.Row="0" Grid.Column="0" Classes="pin" Tag="1" Content="1" Click="OnPinKeyClick" />
-          <Button Grid.Row="0" Grid.Column="1" Classes="pin" Tag="2" Content="2" Click="OnPinKeyClick" />
-          <Button Grid.Row="0" Grid.Column="2" Classes="pin" Tag="3" Content="3" Click="OnPinKeyClick" />
-          <Button Grid.Row="1" Grid.Column="0" Classes="pin" Tag="4" Content="4" Click="OnPinKeyClick" />
-          <Button Grid.Row="1" Grid.Column="1" Classes="pin" Tag="5" Content="5" Click="OnPinKeyClick" />
-          <Button Grid.Row="1" Grid.Column="2" Classes="pin" Tag="6" Content="6" Click="OnPinKeyClick" />
-          <Button Grid.Row="2" Grid.Column="0" Classes="pin" Tag="7" Content="7" Click="OnPinKeyClick" />
-          <Button Grid.Row="2" Grid.Column="1" Classes="pin" Tag="8" Content="8" Click="OnPinKeyClick" />
-          <Button Grid.Row="2" Grid.Column="2" Classes="pin" Tag="9" Content="9" Click="OnPinKeyClick" />
-          <Button Grid.Row="3" Grid.Column="0" Classes="pin" Tag="back" Content="⌫" Click="OnPinKeyClick" />
-          <Button Grid.Row="3" Grid.Column="1" Classes="pin" Tag="0" Content="0" Click="OnPinKeyClick" />
-          <Button Grid.Row="3" Grid.Column="2" Classes="pin" Tag="enter" Content="↵" Click="OnPinKeyClick" />
-        </Grid>
+          <Grid Name="PinPad"
+                HorizontalAlignment="Center"
+                RowDefinitions="Auto,Auto,Auto,Auto"
+                ColumnDefinitions="Auto,Auto,Auto">
+            <Button Grid.Row="0" Grid.Column="0" Classes="pin" Tag="1" Content="1" Click="OnPinKeyClick" />
+            <Button Grid.Row="0" Grid.Column="1" Classes="pin" Tag="2" Content="2" Click="OnPinKeyClick" />
+            <Button Grid.Row="0" Grid.Column="2" Classes="pin" Tag="3" Content="3" Click="OnPinKeyClick" />
+            <Button Grid.Row="1" Grid.Column="0" Classes="pin" Tag="4" Content="4" Click="OnPinKeyClick" />
+            <Button Grid.Row="1" Grid.Column="1" Classes="pin" Tag="5" Content="5" Click="OnPinKeyClick" />
+            <Button Grid.Row="1" Grid.Column="2" Classes="pin" Tag="6" Content="6" Click="OnPinKeyClick" />
+            <Button Grid.Row="2" Grid.Column="0" Classes="pin" Tag="7" Content="7" Click="OnPinKeyClick" />
+            <Button Grid.Row="2" Grid.Column="1" Classes="pin" Tag="8" Content="8" Click="OnPinKeyClick" />
+            <Button Grid.Row="2" Grid.Column="2" Classes="pin" Tag="9" Content="9" Click="OnPinKeyClick" />
+            <Button Grid.Row="3" Grid.Column="0" Classes="pin" Tag="back" Content="⌫" Click="OnPinKeyClick" />
+            <Button Grid.Row="3" Grid.Column="1" Classes="pin" Tag="0" Content="0" Click="OnPinKeyClick" />
+            <Button Grid.Row="3" Grid.Column="2" Classes="pin" Tag="enter" Content="↵" Click="OnPinKeyClick" />
+          </Grid>
 
-        <TextBlock Name="PinHint"
-                   Text="解锁后画面会自动恢复"
-                   FontSize="12"
-                   Foreground="#6b7078"
-                   HorizontalAlignment="Center" />
-      </StackPanel>
+          <TextBlock Name="PinHint"
+                     Text="若手机还停在锁屏时钟，先点「唤出键盘」"
+                     FontSize="11"
+                     Foreground="#6b7078"
+                     HorizontalAlignment="Center" />
+
+          <Button Name="RevealKeypadButton"
+                  Content="唤出键盘"
+                  HorizontalAlignment="Center"
+                  Padding="12,4"
+                  FontSize="12"
+                  Click="OnRevealKeypadClick" />
+        </StackPanel>
+      </Border>
     </Border>
 
     <Border Grid.Row="1" Background="#17171a" Padding="8,5">

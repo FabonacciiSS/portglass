@@ -180,9 +180,27 @@ public partial class MainWindow : Window
             : $"{_pin.Length} 位 · 点 ↵ 或按回车解锁";
     }
 
+    /// <summary>
+    /// A physical keyboard at the lock screen usually makes Android reveal the PIN entry; the
+    /// screen alone often only shows the clock until it is swiped.
+    /// </summary>
+    private void OnRevealKeypadClick(object? sender, RoutedEventArgs e)
+    {
+        if (!_controller.HidReady)
+        {
+            PinHint.Text = "虚拟键盘不可用，请在手机上解锁";
+            return;
+        }
+
+        _controller.SendHidKey(0, HidKeyboard.Usage.Enter);
+        PinHint.Text = "已尝试唤出手机键盘，看上方画面是否出现 PIN 输入";
+    }
+
     /// <summary>On-screen keypad for the lock panel: the phone's own keypad is not capturable.</summary>
     private void OnPinKeyClick(object? sender, RoutedEventArgs e)
     {
+        AppLog.Info($"pin key clicked: {(sender as Button)?.Tag}");
+
         if (sender is not Button { Tag: string tag } || !_controller.HidReady)
         {
             return;

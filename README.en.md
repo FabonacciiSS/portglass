@@ -121,6 +121,11 @@ tries the remembered endpoint first.
 A **reboot** clears `adb tcpip` on the device. Plug the cable in once and the console
 re-provisions the wireless link automatically — no button needed.
 
+**Huawei/Honor quirk:** by default adbd leaves TCP mode when the cable is unplugged, and the
+port starts refusing connections. Enable **"Allow ADB debugging in charge-only mode"** in
+Developer options, turn off **"Always prompt when connecting to USB"**, and set the USB mode
+to charge-only. Details in [docs/windows-setup.md](docs/windows-setup.md).
+
 Across networks you need an overlay network such as Tailscale: run
 `adb connect 100.x.y.z:5555` by hand and the console will list it like any other device.
 Options compared in [docs/windows-setup.md](docs/windows-setup.md).

@@ -107,6 +107,8 @@ FFmpeg 共享库用脚本拉取，只取需要的四个 DLL（约 105 MB）：
 
 手机**重启**会让 `adb tcpip` 失效。这时插一次线，控制台会自动重新开启无线并连回来——不需要再点按钮。
 
+**华为/荣耀特有**：默认情况下拔掉数据线后 adbd 会退出 TCP 模式，表现是端口变成「连接被拒绝」。去「开发者选项」打开 **「仅充电模式下允许 ADB 调试」**、关掉 **「连接 USB 时总是提示」**，再把 USB 模式设为「仅充电」重试即可。详见 [docs/windows-setup.md](docs/windows-setup.md)。
+
 跨网络（异地）需要 Tailscale 这类组网，先手工 `adb connect 100.x.y.z:5555`，控制台会把它当成一台普通设备列出来，方案对比见 [docs/windows-setup.md](docs/windows-setup.md)。
 
 **为什么硬解反而更慢？**

@@ -5,44 +5,61 @@ using System.Net.Sockets;
 namespace Portglass.App;
 
 /// <summary>
-/// Turns "adb connect failed" into something actionable. The common failure on consumer
-/// routers is client isolation: the phone has Wi-Fi and can reach the gateway, but two
-/// clients simply cannot see each other, which no amount of retrying will fix.
+/// Turns "adb connect failed" into something actionable.
 /// </summary>
+/// <remarks>
+/// The three outcomes mean very different things:
+/// <list type="bullet">
+/// <item>refused — the host answered, nothing is listening. On Huawei/Honor phones this is
+/// what happens right after the USB cable is pulled: adbd drops out of TCP mode unless
+/// "Allow ADB debugging in charge-only mode" is enabled.</item>
+/// <item>timeout — nothing answered at all, which is the AP-isolation case.</item>
+/// <item>open but adb refuses — the phone is reachable, adb itself said no.</item>
+/// </list>
+/// </remarks>
 public static class NetworkDiagnostics
 {
-    public sealed record Result(bool PortReachable, bool PingOk, bool HasArpEntry, string Advice);
+    public enum PortState
+    {
+        Open,
+        Refused,
+        Timeout,
+        Error,
+    }
+
+    public sealed record Result(PortState Port, bool PingOk, bool HasArpEntry, string Advice);
 
     public static async Task<Result> ExplainAsync(string endpoint, CancellationToken cancellationToken = default)
     {
         (string host, int port) = SplitEndpoint(endpoint);
 
-        bool portReachable = await IsPortOpenAsync(host, port, TimeSpan.FromMilliseconds(1200), cancellationToken)
+        PortState state = await ProbePortAsync(host, port, TimeSpan.FromMilliseconds(1500), cancellationToken)
             .ConfigureAwait(false);
         bool pingOk = await PingAsync(host).ConfigureAwait(false);
         bool hasArp = HasArpEntry(host);
 
-        string advice;
+        string advice = state switch
+        {
+            PortState.Open =>
+                "端口可达但 adb 拒绝连接：手机上可能已关闭 USB 调试，或 adbd 已经退出。",
 
-        if (portReachable)
-        {
-            advice = "端口可达但 adb 拒绝连接：手机上可能已关闭 USB 调试，或 adbd 退出了。";
-        }
-        else if (pingOk)
-        {
-            advice = "能 ping 通但 5555 端口不通：手机端 adbd 没有在监听，重新插线点一次 ⇄。";
-        }
-        else if (!hasArp)
-        {
-            advice = "本机连手机的二层都不通（ARP 表里没有它），基本可以确定是路由器开启了客户端隔离（AP isolation）。"
-                + "可尝试：让手机连和电脑相同的 5G SSID；用手机开热点让电脑连；或用 Tailscale 组网。";
-        }
-        else
-        {
-            advice = "ARP 有记录但端口不通：可能是手机侧防火墙，或 adbd 未监听 5555。";
-        }
+            PortState.Refused =>
+                "手机主动拒绝连接，说明它在线但 5555 没有在监听 —— 拔线后 adbd 退出了 TCP 模式。"
+                + "请在手机「开发者选项」里开启「仅充电模式下允许 ADB 调试」，并关闭「连接 USB 时总是提示」，"
+                + "然后插线重新点一次 ⇄。",
 
-        return new Result(portReachable, pingOk, hasArp, advice);
+            _ when pingOk =>
+                "能 ping 通但 5555 不通：adbd 没有在监听，插线后点一次 ⇄ 重新开启。",
+
+            _ when !hasArp =>
+                "本机连手机的二层都不通（ARP 表里没有它），基本可以确定是路由器开启了客户端隔离。"
+                + "可尝试：让手机连和电脑相同的 5G SSID；用手机开热点让电脑连；或用 Tailscale 组网。",
+
+            _ =>
+                "ARP 有记录但端口不通：可能是手机侧防火墙，或 adbd 未监听 5555。",
+        };
+
+        return new Result(state, pingOk, hasArp, advice);
     }
 
     private static (string Host, int Port) SplitEndpoint(string endpoint)
@@ -56,7 +73,11 @@ public static class NetworkDiagnostics
         return (endpoint[..colon], port);
     }
 
-    private static async Task<bool> IsPortOpenAsync(string host, int port, TimeSpan timeout, CancellationToken cancellationToken)
+    private static async Task<PortState> ProbePortAsync(
+        string host,
+        int port,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -64,11 +85,19 @@ public static class NetworkDiagnostics
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(timeout);
             await client.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
-            return client.Connected;
+            return client.Connected ? PortState.Open : PortState.Error;
+        }
+        catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionRefused)
+        {
+            return PortState.Refused;
+        }
+        catch (OperationCanceledException)
+        {
+            return PortState.Timeout;
         }
         catch
         {
-            return false;
+            return PortState.Error;
         }
     }
 

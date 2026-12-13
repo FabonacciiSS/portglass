@@ -63,9 +63,25 @@ Notes:
 
 ## 2. Wireless debugging
 
-### Option A — `adb tcpip` (works everywhere)
+### Huawei / Honor: adbd leaves TCP mode when the cable is unplugged
 
-In the app, press the <kbd>⇄</kbd> button in the status bar: it reads the phone's Wi-Fi
+Symptom: `adb tcpip 5555` succeeds, `adb connect <ip>:5555` works, but the moment the USB
+cable is pulled the port stops answering (`connection refused`, not a timeout) and the
+mirror dies.
+
+This is a platform behaviour, not a Portglass bug: on these ROMs adbd is torn down when the
+USB gadget disconnects, so the TCP listener goes with it. The fix is a developer option:
+
+1. Settings → System & updates → Developer options
+2. enable **「仅充电模式下允许 ADB 调试」** (Allow ADB debugging in charge-only mode)
+3. disable **「连接 USB 时总是提示」** (Always prompt when connecting to USB)
+4. set the USB mode to **「仅充电」** (charge only), plug in, press <kbd>⇄</kbd>, unplug
+
+If the option is unavailable, there is no cable-free path on that ROM without root —
+`persist.adb.tcp.port` needs root, and Android 11 wireless debugging (which does survive a
+reboot) is hidden on EMUI.
+
+### Option A — `adb tcpip` (works everywhere)In the app, press the <kbd>⇄</kbd> button in the status bar: it reads the phone's Wi-Fi
 address, runs `adb tcpip 5555`, then `adb connect <ip>:5555`, and only switches the mirror to
 the network endpoint if the connect actually succeeded. On client-isolated Wi-Fi it reports
 the failure and leaves the USB session untouched.

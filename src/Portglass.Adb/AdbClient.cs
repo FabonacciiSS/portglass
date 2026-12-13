@@ -302,6 +302,18 @@ public sealed class AdbClient(string adbPath)
             && !result.Combined.Contains("cannot", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Drops a TCP transport. Needed before reconnecting, otherwise a stale "offline" entry
+    /// makes every subsequent adb command fail with "device offline".
+    /// </summary>
+    public async Task DisconnectAsync(string endpoint, CancellationToken cancellationToken = default)
+    {
+        await RunAsync(
+            ["disconnect", endpoint],
+            cancellationToken,
+            TimeSpan.FromSeconds(8)).ConfigureAwait(false);
+    }
+
     private static void TryKill(Process process)
     {
         try

@@ -92,6 +92,7 @@ public sealed class MirrorController : IAsyncDisposable
             }
             catch (Exception ex)
             {
+                AppLog.Error("supervisor", ex);
                 Report(new MirrorStatus($"连接失败：{ex.Message}", VideoWidth, VideoHeight, 0, 0));
             }
             finally
@@ -124,10 +125,37 @@ public sealed class MirrorController : IAsyncDisposable
 
         var adb = new AdbClient(adbPath);
         var devices = await adb.GetDevicesAsync(cancellationToken).ConfigureAwait(false);
+        AppLog.Info($"connect: serial={serial ?? "(auto)"} devices=[{string.Join(", ", devices.Select(d => $"{d.Serial}:{d.State}"))}]");
 
         AdbDevice? device = serial is null
             ? devices.FirstOrDefault(d => d.IsOnline)
             : devices.FirstOrDefault(d => d.Serial == serial);
+
+        // A network transport that is listed but offline - typical right after the USB cable
+        // is pulled - never recovers by itself: adb keeps the stale entry and every command
+        // fails with "device offline". Drop it and connect again.
+        bool networkSerial = serial?.Contains(':') == true;
+        if (networkSerial && (device is null || !device.IsOnline))
+        {
+            Report(new MirrorStatus($"无线连接中断，正在重连 {serial} …", VideoWidth, VideoHeight, 0, 0));
+            AppLog.Info($"stale network transport {serial} (state={device?.State ?? "missing"}), reconnecting");
+
+            try
+            {
+                await adb.DisconnectAsync(serial!, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"disconnect failed: {ex.Message}");
+            }
+
+            await Task.Delay(500, cancellationToken).ConfigureAwait(false);
+            await adb.ConnectAsync(serial!, cancellationToken).ConfigureAwait(false);
+
+            devices = await adb.GetDevicesAsync(cancellationToken).ConfigureAwait(false);
+            device = devices.FirstOrDefault(d => d.Serial == serial);
+            AppLog.Info($"after reconnect: state={device?.State ?? "missing"}");
+        }
 
         if (device is null)
         {
@@ -298,6 +326,7 @@ public sealed class MirrorController : IAsyncDisposable
         }
         catch (Exception ex)
         {
+            AppLog.Error("decode", ex);
             Report(new MirrorStatus($"解码中断：{ex.Message}", width, height, 0, 0));
         }
     }

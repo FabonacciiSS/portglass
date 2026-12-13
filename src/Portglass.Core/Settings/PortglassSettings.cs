@@ -23,6 +23,25 @@ public sealed class PortglassSettings
     [JsonPropertyName("lastSerial")]
     public string? LastSerial { get; set; }
 
+    /// <summary>Window geometry per device serial, restored next time it is opened.</summary>
+    [JsonPropertyName("placements")]
+    public Dictionary<string, WindowPlacement> Placements { get; set; } = [];
+
+    public void RememberPlacement(string serial, WindowPlacement placement)
+    {
+        if (string.IsNullOrWhiteSpace(serial))
+        {
+            return;
+        }
+
+        Placements[serial] = placement;
+    }
+
+    public WindowPlacement? GetPlacement(string? serial)
+        => serial is not null && Placements.TryGetValue(serial, out WindowPlacement? placement)
+            ? placement
+            : null;
+
     public void RememberEndpoint(string endpoint)
     {
         if (string.IsNullOrWhiteSpace(endpoint))
@@ -59,6 +78,22 @@ public sealed class PortglassSettings
 
     public bool PrefersWireless(string serial)
         => WirelessSerials.Contains(serial, StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>Saved window geometry for one device.</summary>
+public sealed class WindowPlacement
+{
+    [JsonPropertyName("x")]
+    public double X { get; set; }
+
+    [JsonPropertyName("y")]
+    public double Y { get; set; }
+
+    [JsonPropertyName("width")]
+    public double Width { get; set; }
+
+    [JsonPropertyName("height")]
+    public double Height { get; set; }
 }
 
 /// <summary>Loads/saves <see cref="PortglassSettings"/> as JSON. Never throws on load.</summary>

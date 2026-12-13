@@ -24,6 +24,9 @@ public partial class MainWindow : Window
     private bool _touchDown;
 
     private readonly string? _serial;
+    private readonly Portglass.Core.Settings.SettingsStore _store =
+        new(Portglass.Core.Settings.SettingsStore.DefaultPath);
+    private bool _placementRestored;
 
     /// <summary>Parameterless ctor for the XAML loader.</summary>
     public MainWindow() : this(null)
@@ -71,6 +74,7 @@ public partial class MainWindow : Window
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        RestorePlacement();
         Focus();
 
         try
@@ -85,8 +89,54 @@ public partial class MainWindow : Window
 
     protected override async void OnClosed(EventArgs e)
     {
+        SavePlacement();
         base.OnClosed(e);
         await _controller.DisposeAsync();
+    }
+
+    private void RestorePlacement()
+    {
+        Portglass.Core.Settings.WindowPlacement? placement = _store.Load().GetPlacement(_serial);
+        if (placement is null || placement.Width < 200 || placement.Height < 200)
+        {
+            return;
+        }
+
+        Width = placement.Width;
+        Height = placement.Height;
+
+        // Only restore the position when it still lands on a screen; monitors come and go.
+        if (Screens.ScreenFromPoint(new PixelPoint((int)placement.X, (int)placement.Y)) is not null)
+        {
+            Position = new PixelPoint((int)placement.X, (int)placement.Y);
+        }
+
+        _placementRestored = true;
+    }
+
+    private void SavePlacement()
+    {
+        if (_serial is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var settings = _store.Load();
+            settings.RememberPlacement(_serial, new Portglass.Core.Settings.WindowPlacement
+            {
+                X = Position.X,
+                Y = Position.Y,
+                Width = Width,
+                Height = Height,
+            });
+            _store.Save(settings);
+        }
+        catch
+        {
+            // geometry is a convenience, never fatal
+        }
     }
 
     private void OnStatusChanged(MirrorStatus status)
@@ -196,6 +246,11 @@ public partial class MainWindow : Window
 
     private void FitWindow(int width, int height)
     {
+        if (_placementRestored)
+        {
+            return; // user already sized this window for this device
+        }
+
         double chrome = 36;
         double scale = (Height - chrome) / height;
         double targetWidth = Math.Round(width * scale);

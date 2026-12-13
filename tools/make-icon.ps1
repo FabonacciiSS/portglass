@@ -133,6 +133,20 @@ foreach ($s in $sizes) {
     $bmp.Dispose(); $ms.Dispose()
 }
 
+# MSIX wants specific logo sizes; render them from the same drawing code.
+$msixDir = Join-Path $assets 'msix'
+New-Item -ItemType Directory -Force -Path $msixDir | Out-Null
+$msixAssets = @{
+    'Square44x44Logo.png'   = 44
+    'Square150x150Logo.png' = 150
+    'StoreLogo.png'         = 50
+}
+foreach ($name in $msixAssets.Keys) {
+    $bmp = New-IconBitmap $msixAssets[$name]
+    $bmp.Save((Join-Path $msixDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
+    $bmp.Dispose()
+}
+
 $icoPath = Join-Path $assets 'app.ico'
 $fs = [System.IO.File]::Create($icoPath)
 $bw = New-Object System.IO.BinaryWriter $fs

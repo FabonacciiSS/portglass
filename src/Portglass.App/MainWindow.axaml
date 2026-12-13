@@ -20,6 +20,19 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+
+    <Style Selector="Button.pin">
+      <Setter Property="Width" Value="76" />
+      <Setter Property="Height" Value="52" />
+      <Setter Property="Margin" Value="4" />
+      <Setter Property="FontSize" Value="19" />
+      <Setter Property="Background" Value="#24262c" />
+      <Setter Property="Foreground" Value="#e8eaed" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="*,Auto">
@@ -27,6 +40,60 @@
            Grid.Row="0"
            Stretch="Uniform"
            RenderOptions.BitmapInterpolationMode="HighQuality" />
+
+    <!-- Shown while the phone is locked: the keyguard is protected from capture on Android 12+,
+         so the mirror is black and the PIN has to be typed blind. This panel turns that into a
+         normal PIN prompt on the PC. -->
+    <Border Name="LockOverlay"
+            Grid.Row="0"
+            IsVisible="False"
+            Background="#F20E0E10">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="340">
+        <TextBlock Text="手机已锁屏"
+                   FontSize="20"
+                   FontWeight="SemiBold"
+                   Foreground="#f0f0f0"
+                   HorizontalAlignment="Center" />
+        <TextBlock Text="点击下方键盘，或直接用电脑键盘输入 PIN"
+                   FontSize="13"
+                   Foreground="#9aa0a6"
+                   TextWrapping="Wrap"
+                   TextAlignment="Center" />
+
+        <Border Background="#17171a" CornerRadius="8" Padding="24,10" HorizontalAlignment="Center" MinWidth="220">
+          <TextBlock Name="PinDots"
+                     Text=""
+                     FontSize="24"
+                     Foreground="#e8eaed"
+                     HorizontalAlignment="Center"
+                     MinHeight="30" />
+        </Border>
+
+        <Grid Name="PinPad"
+              HorizontalAlignment="Center"
+              RowDefinitions="Auto,Auto,Auto,Auto"
+              ColumnDefinitions="Auto,Auto,Auto">
+          <Button Grid.Row="0" Grid.Column="0" Classes="pin" Tag="1" Content="1" Click="OnPinKeyClick" />
+          <Button Grid.Row="0" Grid.Column="1" Classes="pin" Tag="2" Content="2" Click="OnPinKeyClick" />
+          <Button Grid.Row="0" Grid.Column="2" Classes="pin" Tag="3" Content="3" Click="OnPinKeyClick" />
+          <Button Grid.Row="1" Grid.Column="0" Classes="pin" Tag="4" Content="4" Click="OnPinKeyClick" />
+          <Button Grid.Row="1" Grid.Column="1" Classes="pin" Tag="5" Content="5" Click="OnPinKeyClick" />
+          <Button Grid.Row="1" Grid.Column="2" Classes="pin" Tag="6" Content="6" Click="OnPinKeyClick" />
+          <Button Grid.Row="2" Grid.Column="0" Classes="pin" Tag="7" Content="7" Click="OnPinKeyClick" />
+          <Button Grid.Row="2" Grid.Column="1" Classes="pin" Tag="8" Content="8" Click="OnPinKeyClick" />
+          <Button Grid.Row="2" Grid.Column="2" Classes="pin" Tag="9" Content="9" Click="OnPinKeyClick" />
+          <Button Grid.Row="3" Grid.Column="0" Classes="pin" Tag="back" Content="⌫" Click="OnPinKeyClick" />
+          <Button Grid.Row="3" Grid.Column="1" Classes="pin" Tag="0" Content="0" Click="OnPinKeyClick" />
+          <Button Grid.Row="3" Grid.Column="2" Classes="pin" Tag="enter" Content="↵" Click="OnPinKeyClick" />
+        </Grid>
+
+        <TextBlock Name="PinHint"
+                   Text="解锁后画面会自动恢复"
+                   FontSize="12"
+                   Foreground="#6b7078"
+                   HorizontalAlignment="Center" />
+      </StackPanel>
+    </Border>
 
     <Border Grid.Row="1" Background="#17171a" Padding="8,5">
       <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*">

@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private int _renderQueued;
     private int _snapshotTaken;
     private bool _touchDown;
+    private readonly System.Text.StringBuilder _pin = new();
 
     private readonly string? _serial;
     private readonly Portglass.Core.Settings.SettingsStore _store =
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
         _controller.FrameDecoded += OnFrameDecoded;
         _controller.StatusChanged += OnStatusChanged;
         _controller.RemoteClipboardReceived += OnRemoteClipboard;
+        _controller.LockChanged += OnLockChanged;
 
         VideoImage.PointerPressed += OnPointerPressed;
         VideoImage.PointerMoved += OnPointerMoved;
@@ -77,6 +79,13 @@ public partial class MainWindow : Window
         base.OnOpened(e);
         RestorePlacement();
         Focus();
+
+        if (Environment.GetEnvironmentVariable("PORTGLASS_FORCE_LOCK") == "1")
+        {
+            LockOverlay.IsVisible = true;
+        }
+
+        MaybeSnapshot();
 
         try
         {
@@ -143,6 +152,71 @@ public partial class MainWindow : Window
     private void OnStatusChanged(MirrorStatus status)
     {
         Dispatcher.UIThread.Post(() => StatusText.Text = status.Message);
+    }
+
+    private void OnLockChanged(bool locked)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            LockOverlay.IsVisible = locked;
+
+            if (!locked)
+            {
+                _pin.Clear();
+                UpdatePinDots();
+            }
+        });
+    }
+
+    private void UpdatePinDots()
+    {
+        PinDots.Text = _pin.Length == 0 ? "请输入 PIN" : new string('●', _pin.Length);
+        PinDots.Foreground = _pin.Length == 0
+            ? Avalonia.Media.Brush.Parse("#5c6169")
+            : Avalonia.Media.Brush.Parse("#e8eaed");
+
+        PinHint.Text = _pin.Length == 0
+            ? "解锁后画面会自动恢复"
+            : $"{_pin.Length} 位 · 点 ↵ 或按回车解锁";
+    }
+
+    /// <summary>On-screen keypad for the lock panel: the phone's own keypad is not capturable.</summary>
+    private void OnPinKeyClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !_controller.HidReady)
+        {
+            return;
+        }
+
+        switch (tag)
+        {
+            case "back":
+                if (_pin.Length > 0)
+                {
+                    _pin.Length--;
+                }
+
+                _controller.SendHidKey(0, HidKeyboard.Usage.Backspace);
+                break;
+
+            case "enter":
+                _controller.SendHidKey(0, HidKeyboard.Usage.Enter);
+                _pin.Clear();
+                UpdatePinDots();
+                PinHint.Text = "已发送，等待解锁…";
+                return;
+
+            case var digit when int.TryParse(digit, out int value):
+                if (_pin.Length < 32)
+                {
+                    _pin.Append('*');
+                }
+
+                _controller.SendHidKey(0, HidKeyboard.Usage.Digit(value));
+                break;
+        }
+
+        UpdatePinDots();
     }
 
     /// <summary>The phone's clipboard changed; mirror it onto this computer.</summary>
@@ -242,7 +316,6 @@ public partial class MainWindow : Window
         }
 
         VideoImage.InvalidateVisual();
-        MaybeSnapshot();
     }
 
     private void FitWindow(int width, int height)
@@ -404,6 +477,48 @@ public partial class MainWindow : Window
             return;
         }
 
+        // While the phone is locked the mirror is black (the keyguard is protected), so the
+        // window shows its own PIN panel and counts the digits here.
+        if (_controller.IsLocked && _controller.HidReady && InputMapper.TryMapToHid(e.Key, out byte lockedUsage))
+        {
+            if (e.Key == Key.Enter)
+            {
+                _controller.SendHidKey(0, lockedUsage);
+                _pin.Clear();
+                UpdatePinDots();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Back)
+            {
+                if (_pin.Length > 0)
+                {
+                    _pin.Length--;
+                }
+
+                UpdatePinDots();
+                _controller.SendHidKey(0, lockedUsage);
+                e.Handled = true;
+                return;
+            }
+
+            if ((e.Key is >= Key.D0 and <= Key.D9) ||
+                (e.Key is >= Key.NumPad0 and <= Key.NumPad9) ||
+                (e.Key is >= Key.A and <= Key.Z))
+            {
+                if (_pin.Length < 32)
+                {
+                    _pin.Append('*');
+                    UpdatePinDots();
+                }
+            }
+
+            _controller.SendHidKey(InputMapper.ToHidModifiers(e.KeyModifiers), lockedUsage);
+            e.Handled = true;
+            return;
+        }
+
         // Ctrl+V pastes the host clipboard into the device — the only practical way to type
         // non-ASCII text, since INJECT_TEXT only handles characters KeyCharacterMap knows.
         if (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control))
@@ -544,7 +659,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task PasteToDeviceAsync()    {
+    private async Task PasteToDeviceAsync()
+    {
         string? text = await ReadClipboardTextAsync();
         if (!string.IsNullOrEmpty(text))
         {
@@ -583,7 +699,8 @@ public partial class MainWindow : Window
     /// </summary>
     private void MaybeSnapshot()
     {
-        string? path = Environment.GetEnvironmentVariable("PORTGLASS_SNAPSHOT");
+        string? path = Environment.GetEnvironmentVariable("PORTGLASS_MIRROR_SNAPSHOT")
+            ?? Environment.GetEnvironmentVariable("PORTGLASS_SNAPSHOT");
         if (string.IsNullOrEmpty(path) || Interlocked.Exchange(ref _snapshotTaken, 1) != 0)
         {
             return;

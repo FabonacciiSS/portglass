@@ -21,6 +21,7 @@ public sealed class MirrorController : IAsyncDisposable
     private volatile string? _serial;
     private volatile bool _locked;
     private volatile bool _hidReady;
+    private CancellationTokenSource? _lockCts;
     private AdbClient? _adb;
     private string? _deviceSerial;
     private DateTime _lastLockCheck = DateTime.MinValue;
@@ -31,6 +32,11 @@ public sealed class MirrorController : IAsyncDisposable
     public event Action<DecodedFrame>? FrameDecoded;
     public event Action<MirrorStatus>? StatusChanged;
     public event Action<string>? RemoteClipboardReceived;
+
+    /// <summary>Raised when the keyguard state flips, so the UI can show the unlock panel.</summary>
+    public event Action<bool>? LockChanged;
+
+    public bool IsLocked => _locked;
 
     public string? DeviceName { get; private set; }
     public int VideoWidth { get; private set; }
@@ -212,6 +218,7 @@ public sealed class MirrorController : IAsyncDisposable
 
         _locked = await adb.IsLockedAsync(device.Serial, cancellationToken).ConfigureAwait(false);
         AppLog.Info($"connected {device.Serial}: locked={_locked}");
+        LockChanged?.Invoke(_locked);
 
         CreateHidKeyboard();
 
@@ -408,6 +415,7 @@ public sealed class MirrorController : IAsyncDisposable
                             if (wasLocked != _locked)
                             {
                                 AppLog.Info($"lock state changed: {_locked}");
+                                LockChanged?.Invoke(_locked);
 
                                 if (!_locked)
                                 {
@@ -501,6 +509,54 @@ public sealed class MirrorController : IAsyncDisposable
 
         cts?.Dispose();
         await TeardownAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Polls the keyguard independently of the video stream: while the phone is locked the
+    /// mirror receives no frames at all (the keyguard is protected), so a check driven by
+    /// incoming frames would never notice the unlock.
+    /// </summary>
+    private void StartLockWatcher(AdbClient adb, string serial, CancellationToken cancellationToken)
+    {
+        _lockCts?.Dispose();
+        _lockCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        CancellationToken token = _lockCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(_locked ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(10), token)
+                        .ConfigureAwait(false);
+
+                    bool locked = await adb.IsLockedAsync(serial, token).ConfigureAwait(false);
+                    if (locked == _locked)
+                    {
+                        continue;
+                    }
+
+                    _locked = locked;
+                    AppLog.Info($"lock state changed: {locked}");
+                    LockChanged?.Invoke(locked);
+
+                    if (!locked)
+                    {
+                        Control?.ResetVideo();
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn($"lock watcher: {ex.Message}");
+                }
+            }
+        }, token);
     }
 
     private async Task TeardownAsync()

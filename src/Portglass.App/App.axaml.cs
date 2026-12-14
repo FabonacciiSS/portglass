@@ -41,6 +41,48 @@ public partial class App : Application
         _console.Show();
     }
 
+    /// <summary>Brings the console to the front; used when a second launch is redirected here.</summary>
+    public void ActivateConsole()
+    {
+        if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            return;
+        }
+
+        ShowConsole(desktop);
+
+        if (_console is null)
+        {
+            return;
+        }
+
+        if (_console.WindowState == WindowState.Minimized)
+        {
+            _console.WindowState = WindowState.Normal;
+        }
+
+        _console.Activate();
+
+        // Windows refuses SetForegroundWindow from a process that did not receive the last
+        // input event; a synthetic Alt press releases that lock.
+        IntPtr handle = _console.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (handle != IntPtr.Zero)
+        {
+            NativeMethods.keybd_event(0x12, 0, 0, UIntPtr.Zero);
+            NativeMethods.keybd_event(0x12, 0, 2, UIntPtr.Zero);
+            NativeMethods.SetForegroundWindow(handle);
+        }
+    }
+
+    private static class NativeMethods
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        internal static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        internal static extern bool SetForegroundWindow(IntPtr window);
+    }
+
     private void CreateTray(IClassicDesktopStyleApplicationLifetime desktop)
     {
         try

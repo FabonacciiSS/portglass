@@ -17,6 +17,14 @@ public sealed record DeviceGroup(
 public static class DeviceGrouping
 {
     /// <summary>
+    /// Drops Wi-Fi transports that went away. They stay in <c>adb devices</c> as "offline" and can
+    /// no longer report their hardware serial, so each one would show up as an extra phantom
+    /// phone next to the real one. They are useless anyway: opening one fails.
+    /// </summary>
+    public static IReadOnlyList<AdbDevice> WithoutDeadNetworkTransports(IReadOnlyList<AdbDevice> devices)
+        => devices.Where(d => d.IsOnline || !d.Serial.Contains(':')).ToList();
+
+    /// <summary>
     /// Collapses transports into devices. A phone with the cable in and Wi-Fi on appears twice
     /// in <c>adb devices</c>; the hardware serial is what identifies it as one device, so the
     /// console shows one row per phone instead of two confusing ones.

@@ -107,4 +107,37 @@ public class DeviceGroupingTests
         var names = DeviceGrouping.Group(devices, physical).Select(g => g.Name).ToArray();
         Assert.Equal(new[] { "Alpha", "Zeta" }, names);
     }
+
+    [Fact]
+    public void Drops_offline_wifi_transports_so_no_phantom_row_appears()
+    {
+        var devices = new[]
+        {
+            Device("SERIAL_A"),
+            Device("192.0.2.10:5555"),
+            Device("192.0.2.99:5555", state: "offline"),
+            Device("SERIAL_B"),
+        };
+
+        IReadOnlyList<AdbDevice> alive = DeviceGrouping.WithoutDeadNetworkTransports(devices);
+        var physical = Physical(
+            ("SERIAL_A", "SERIAL_A"),
+            ("192.0.2.10:5555", "SERIAL_A"),
+            ("SERIAL_B", "SERIAL_B"));
+
+        IReadOnlyList<DeviceGroup> groups = DeviceGrouping.Group(alive, physical);
+
+        Assert.DoesNotContain(alive, d => d.Serial == "192.0.2.99:5555");
+        Assert.Equal(2, groups.Count);
+    }
+
+    [Fact]
+    public void Keeps_offline_usb_transports()
+    {
+        // An unauthorized or rebooting phone over USB still deserves a row, otherwise the
+        // console would look empty while a cable is plugged in.
+        var devices = new[] { Device("R5CN1234ABCD", state: "offline") };
+
+        Assert.Single(DeviceGrouping.WithoutDeadNetworkTransports(devices));
+    }
 }

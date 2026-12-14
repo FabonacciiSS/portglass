@@ -22,6 +22,9 @@ public partial class MainWindow : Window
     private int _renderQueued;
     private int _snapshotTaken;
     private bool _touchDown;
+    private DateTime _statusHoldUntil;
+    private bool _hotspotStarted;
+    private string? _hotspotEndpoint;
     private readonly System.Text.StringBuilder _pin = new();
 
     private readonly string? _serial;
@@ -58,6 +61,8 @@ public partial class MainWindow : Window
         HomeButton.Click += (_, _) => SendKey(AndroidKeycode.Home);
         RecentsButton.Click += (_, _) => SendKey(AndroidKeycode.AppSwitch);
         WirelessButton.Click += async (_, _) => await SwitchToWirelessAsync();
+
+        FilesButton.Click += async (_, _) => await ShowPullFilesAsync();
     }
 
     private ControlMessageWriter? Control => _controller.Control;
@@ -102,6 +107,25 @@ public partial class MainWindow : Window
         SavePlacement();
         base.OnClosed(e);
         await _controller.DisposeAsync();
+
+        if (_hotspotEndpoint is not null)
+        {
+            // Drop the transport before the hotspot goes away, otherwise adb keeps listing it
+            // as an offline device forever.
+            if (AdbClient.LocateAdb() is { } adbPath)
+            {
+                await new AdbClient(adbPath).DisconnectAsync(_hotspotEndpoint);
+            }
+
+            _hotspotEndpoint = null;
+        }
+
+        if (_hotspotStarted)
+        {
+            // Dropping the hotspot is also what sends the phone back to its own network.
+            _hotspotStarted = false;
+            await Hotspot.StopAsync();
+        }
     }
 
     private void RestorePlacement()
@@ -151,7 +175,29 @@ public partial class MainWindow : Window
 
     private void OnStatusChanged(MirrorStatus status)
     {
-        Dispatcher.UIThread.Post(() => StatusText.Text = status.Message);
+        Dispatcher.UIThread.Post(() =>
+        {
+            // A one-off message (a failed wireless switch, say) must stay readable instead of
+            // being replaced by the next frame counter a few hundred milliseconds later.
+            if (DateTime.UtcNow < _statusHoldUntil)
+            {
+                return;
+            }
+
+            StatusText.Text = status.Message;
+        });
+    }
+
+    /// <summary>
+    /// Shows a one-off message in the status slot and keeps the stream stats from
+    /// overwriting it. <paramref name="detail"/> goes into the tooltip because the slot is
+    /// one trimmed line.
+    /// </summary>
+    private void ShowStatus(string message, string? detail = null)
+    {
+        StatusText.Text = message;
+        ToolTip.SetTip(StatusText, detail ?? message);
+        _statusHoldUntil = DateTime.UtcNow.AddSeconds(8);
     }
 
     private void OnLockChanged(bool locked)
@@ -625,21 +671,22 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Turns the current USB session into a wireless one: adb tcpip, connect, and only then
-    /// point the mirror at the network endpoint. If the connect fails (client-isolated Wi-Fi
-    /// is the usual reason) nothing is switched, so the USB session keeps working.
+    /// point the mirror at the network endpoint. If the phone is on another network (a
+    /// different SSID is the usual reason) the PC starts its own hotspot and the phone is
+    /// moved onto it, so a cross-network phone still ends up wireless.
     /// </summary>
     private async Task SwitchToWirelessAsync()
     {
         string? serial = _controller.CurrentSerial;
         if (string.IsNullOrEmpty(serial))
         {
-            StatusText.Text = "尚未连接设备";
+            ShowStatus("尚未连接设备");
             return;
         }
 
         if (serial.Contains(':'))
         {
-            StatusText.Text = "当前已经是无线连接";
+            ShowStatus("当前已经是无线连接");
             return;
         }
 
@@ -651,10 +698,64 @@ public partial class MainWindow : Window
 
             StatusText.Text = "读取手机 Wi-Fi 地址…";
             string? ip = await adb.GetWifiIpAsync(serial);
-            if (ip is null)
+            string? phoneSsid = ip is null ? null : await adb.GetWifiSsidAsync(serial);
+            bool onHotspot = false;
+
+            if (ip is null || Portglass.Core.NetworkSubnet.FindLocalAddressInSameSubnet(ip) is null)
             {
-                StatusText.Text = "手机没有连接 Wi-Fi，无法切换";
-                return;
+                AppLog.Warn(
+                    $"wireless switch: phone {ip ?? "(no wifi)"} ssid={phoneSsid ?? "(unknown)"} " +
+                    "is not on this PC's network; trying the hotspot");
+
+                StatusText.Text = "手机不在同一网络，正在开启电脑热点…";
+                HotspotInfo? hotspot = await Hotspot.StartAsync();
+                if (hotspot is null)
+                {
+                    AppLog.Warn("wireless switch: could not start the hotspot");
+                    ShowStatus(
+                        string.IsNullOrEmpty(phoneSsid)
+                            ? "无线失败：手机和电脑不在同一网络"
+                            : $"无线失败：手机在「{phoneSsid}」，电脑不在这张网",
+                        "无线连接失败：手机和电脑不在同一网络，电脑热点也没能开启。" +
+                        "请让手机和电脑连同一个 Wi-Fi，再点 ⇄。");
+                    return;
+                }
+
+                _hotspotStarted = true;
+                AppLog.Info($"hotspot started: ssid={hotspot.Ssid}");
+
+                StatusText.Text = $"让手机加入热点 {hotspot.Ssid} …";
+                if (!await adb.JoinWifiAsync(serial, hotspot.Ssid, hotspot.Passphrase))
+                {
+                    AppLog.Warn("wireless switch: the phone refused the hotspot");
+                    ShowStatus(
+                        "无线失败：手机没有加入电脑热点",
+                        $"无线连接失败：手机（原本在「{phoneSsid ?? "未知网络"}」）没有加入电脑热点 {hotspot.Ssid}。");
+                    return;
+                }
+
+                string? joined = null;
+                for (int attempt = 0; attempt < 20 && joined is null; attempt++)
+                {
+                    await Task.Delay(1000);
+                    string? candidate = await adb.GetWifiIpAsync(serial);
+                    if (candidate is not null &&
+                        Portglass.Core.NetworkSubnet.FindLocalAddressInSameSubnet(candidate) is not null)
+                    {
+                        joined = candidate;
+                    }
+                }
+
+                if (joined is null)
+                {
+                    AppLog.Warn("wireless switch: the phone never got an address on the hotspot");
+                    ShowStatus("无线失败：手机没有拿到热点地址");
+                    return;
+                }
+
+                ip = joined;
+                onHotspot = true;
+                AppLog.Info($"phone joined the hotspot at {ip}");
             }
 
             StatusText.Text = $"开启无线调试 {ip}:5555 …";
@@ -665,23 +766,20 @@ public partial class MainWindow : Window
             StatusText.Text = $"连接 {endpoint} …";
             if (!await adb.ConnectAsync(endpoint))
             {
-                // A timeout means two very different things: the phone is on another network,
-                // or the router isolates clients. The first one is common and cheap to detect.
-                if (Portglass.Core.NetworkSubnet.FindLocalAddressInSameSubnet(ip) is null)
-                {
-                    AppLog.Warn($"wireless switch failed: phone {ip} is on a different network");
-                    StatusText.Text =
-                        $"无线连接失败：手机在 {ip}，电脑不在同一网段。请把手机连到电脑所在的 Wi-Fi，或让电脑加入手机所在的网络。";
-                    return;
-                }
-
                 NetworkDiagnostics.Result diagnosis = await NetworkDiagnostics.ExplainAsync(endpoint);
                 AppLog.Warn($"wireless switch failed: {endpoint} — {diagnosis.Advice}");
-                StatusText.Text = $"无线连接失败：{endpoint} 不可达 — {diagnosis.Advice}";
+                ShowStatus(
+                    $"无线失败：{endpoint} 不可达",
+                    $"无线连接失败：{endpoint} 不可达 — {diagnosis.Advice}");
                 return;
             }
 
             await _controller.SwitchToAsync(endpoint);
+
+            if (onHotspot)
+            {
+                _hotspotEndpoint = endpoint;
+            }
 
             // Remember it: next launch will try this endpoint before anything else, and the
             // console will re-provision the phone automatically if it comes back over USB.
@@ -692,11 +790,45 @@ public partial class MainWindow : Window
             settings.LastSerial = endpoint;
             store.Save(settings);
 
-            StatusText.Text = $"已切换到无线 {endpoint}";
+            ShowStatus(
+                onHotspot ? $"已切到无线（电脑热点）{endpoint}" : $"已切换到无线 {endpoint}",
+                onHotspot
+                    ? $"手机原本在「{phoneSsid ?? "未知网络"}」，已通过电脑热点 {endpoint} 连接。" +
+                      "关闭镜像窗口后热点会关掉，手机会自己连回它保存的 Wi-Fi。"
+                    : null);
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"无线切换失败：{ex.Message}";
+            AppLog.Error("wireless switch", ex);
+            ShowStatus("无线切换失败", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Opens the file picker. Android will not hand a copied file to the clipboard sync, so
+    /// pulling a file is the only way a recording gets from the phone to the PC.
+    /// </summary>
+    private async Task ShowPullFilesAsync()
+    {
+        string? serial = _controller.CurrentSerial;
+        if (string.IsNullOrEmpty(serial))
+        {
+            ShowStatus("尚未连接设备");
+            return;
+        }
+
+        try
+        {
+            string adbPath = AdbClient.LocateAdb()
+                ?? throw new FileNotFoundException("adb.exe not found");
+
+            var window = new PullFilesWindow(new AdbClient(adbPath), serial);
+            await window.ShowDialog(this);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("pull: open", ex);
+            ShowStatus("取文件失败", ex.Message);
         }
     }
 

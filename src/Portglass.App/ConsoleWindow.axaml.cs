@@ -55,6 +55,16 @@ public partial class ConsoleWindow : Window
 
             var adb = new AdbClient(adbPath);
             IReadOnlyList<AdbDevice> devices = await adb.GetDevicesAsync();
+
+            // A closed hotspot or a phone that changed network leaves an "offline" Wi-Fi
+            // transport behind. Forget it instead of showing a phantom third phone.
+            foreach (AdbDevice dead in devices.Where(d => !d.IsOnline && d.Serial.Contains(':')))
+            {
+                await adb.DisconnectAsync(dead.Serial);
+                AppLog.Info($"dropped stale network transport {dead.Serial}");
+            }
+
+            devices = DeviceGrouping.WithoutDeadNetworkTransports(devices);
             devices = await RestoreWirelessAsync(adb, devices);
 
             _devices = DeviceGrouping.Group(devices, await ReadPhysicalSerialsAsync(adb, devices));

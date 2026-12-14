@@ -106,14 +106,15 @@
     </Border>
 
     <Border Grid.Row="1" Background="#17171a" Padding="8,5">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*">
         <Button Name="BackButton" Classes="nav" Content="‹" ToolTip.Tip="返回" />
         <Button Name="HomeButton" Grid.Column="1" Classes="nav" Content="⌂" ToolTip.Tip="主页" />
         <Button Name="RecentsButton" Grid.Column="2" Classes="nav" Content="▢" ToolTip.Tip="多任务" />
         <Button Name="WirelessButton" Grid.Column="3" Classes="nav" Content="⇄" ToolTip.Tip="切换到无线调试" />
+        <Button Name="FilesButton" Grid.Column="4" Classes="nav" Content="⤓" ToolTip.Tip="从手机取文件" />
 
         <TextBlock Name="StatusText"
-                   Grid.Column="4"
+                   Grid.Column="5"
                    Margin="8,0,0,0"
                    VerticalAlignment="Center"
                    FontSize="12"

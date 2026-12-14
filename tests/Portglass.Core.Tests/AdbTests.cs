@@ -82,6 +82,85 @@ public class AdbParsingTests
         Assert.Null(AdbClient.ParseWifiIp("Device wlan0 does not exist"));
         Assert.Null(AdbClient.ParseWifiIp(string.Empty));
     }
+
+    [Fact]
+    public void Parses_connected_ssid_from_cmd_wifi_status()
+    {
+        const string output = """
+            Wifi is enabled
+            Wifi scanning is always available
+
+            ==== Primary ClientModeManager instance ====
+            Wifi is connected to "XB_ME_Meeting_5G"
+            WifiInfo: SSID: "XB_ME_Meeting_5G", BSSID: 10:7c:61:7e:1c:54, MAC: 0e:6f:ad:84:d0:5b, IP: /192.0.2.87
+            """;
+
+        Assert.Equal("XB_ME_Meeting_5G", AdbClient.ParseWifiSsid(output));
+    }
+
+    [Fact]
+    public void Returns_null_ssid_when_no_wifiinfo_line_exists()
+    {
+        Assert.Null(AdbClient.ParseWifiSsid("Wifi is enabled\nWifi scanning is always available"));
+        Assert.Null(AdbClient.ParseWifiSsid(string.Empty));
+    }
+
+    [Fact]
+    public void Builds_cmd_wifi_join_with_quoted_values()
+    {
+        string command = AdbClient.BuildJoinWifiCommand("Hotspot 1234", "s3cret!pass");
+
+        Assert.Equal(
+            "cmd wifi connect-network 'Hotspot 1234' wpa2 's3cret!pass' -r none",
+            command);
+    }
+
+    [Fact]
+    public void Escapes_single_quotes_in_hotspot_credentials()
+    {
+        string command = AdbClient.BuildJoinWifiCommand("my'ssid", "a'b");
+
+        Assert.Contains(@"'my'\''ssid'", command);
+        Assert.Contains(@"'a'\''b'", command);
+    }
+
+    [Fact]
+    public void Parses_recent_files_from_find_output()
+    {
+        const string output = """
+            1793239794.0|4010647|/sdcard/Movies/screen-20261214-134941.mp4
+            1792673532.0|45492663|/sdcard/DCIM/Camera/IMG_20261209.jpg
+            not-a-line
+            """;
+
+        IReadOnlyList<RecentFile> files = AdbClient.ParseRecentFiles(output);
+
+        Assert.Equal(2, files.Count);
+        Assert.Equal("screen-20261214-134941.mp4", files[0].Name);
+        Assert.Equal(4010647, files[0].SizeBytes);
+        Assert.Equal("/sdcard/DCIM/Camera/IMG_20261209.jpg", files[1].Path);
+    }
+
+    [Fact]
+    public void Skips_hidden_bookkeeping_files()
+    {
+        const string output = """
+            1793239900.0|1024|/sdcard/Download/.escheck.tmp
+            1793239794.0|4010647|/sdcard/Movies/screen-20261214-134941.mp4
+            """;
+
+        IReadOnlyList<RecentFile> files = AdbClient.ParseRecentFiles(output);
+
+        RecentFile file = Assert.Single(files);
+        Assert.Equal("screen-20261214-134941.mp4", file.Name);
+    }
+
+    [Fact]
+    public void Skips_recent_file_lines_without_absolute_path()
+    {
+        Assert.Empty(AdbClient.ParseRecentFiles("1793239794.0|4010647|relative.mp4"));
+        Assert.Empty(AdbClient.ParseRecentFiles(string.Empty));
+    }
 }
 
 public class ScrcpyServerOptionsTests

@@ -349,6 +349,152 @@ public sealed class AdbClient(string adbPath)
         return null;
     }
 
+    /// <summary>
+    /// Reads the SSID the phone is associated with, or <c>null</c> when it is not on Wi-Fi.
+    /// Useful because "different network" is almost always "different SSID".
+    /// </summary>
+    public async Task<string?> GetWifiSsidAsync(string serial, CancellationToken cancellationToken = default)
+    {
+        var result = await RunAsync(
+            ["-s", serial, "shell", "cmd", "wifi", "status"],
+            cancellationToken,
+            TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+
+        return result.Success ? ParseWifiSsid(result.StdOut) : null;
+    }
+
+    /// <summary>Parses the connected SSID out of <c>cmd wifi status</c> output.</summary>
+    public static string? ParseWifiSsid(string output)
+    {
+        foreach (string line in output.Split('\n'))
+        {
+            int marker = line.IndexOf("SSID: \"", StringComparison.Ordinal);
+            if (marker < 0)
+            {
+                continue;
+            }
+
+            int start = marker + 7;
+            int end = line.IndexOf('"', start);
+            if (end > start)
+            {
+                return line[start..end];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Makes the phone join a Wi-Fi network. Used by the hotspot fallback, where the PC is the
+    /// access point and the phone has to move onto it.
+    /// </summary>
+    public async Task<bool> JoinWifiAsync(
+        string serial,
+        string ssid,
+        string passphrase,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await RunAsync(
+            ["-s", serial, "shell", BuildJoinWifiCommand(ssid, passphrase)],
+            cancellationToken,
+            TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+
+        return result.Success
+            && !result.Combined.Contains("Failed", StringComparison.OrdinalIgnoreCase)
+            && !result.Combined.Contains("error", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Builds the <c>cmd wifi</c> call. Both values are single-quoted for the device shell so a
+    /// passphrase containing <c>$</c> or <c>!</c> survives intact.
+    /// </summary>
+    public static string BuildJoinWifiCommand(string ssid, string passphrase)
+        => $"cmd wifi connect-network {Quote(ssid)} wpa2 {Quote(passphrase)} -r none";
+
+    private static string Quote(string value) => "'" + value.Replace("'", "'\\''") + "'";
+
+    /// <summary>
+    /// Lists the newest files on the phone (screen recordings, photos, downloads). Used by the
+    /// "pull a file" picker, because Android refuses to hand a copied file to the clipboard sync.
+    /// </summary>
+    public async Task<IReadOnlyList<RecentFile>> ListRecentFilesAsync(
+        string serial,
+        int limit = 40,
+        CancellationToken cancellationToken = default)
+    {
+        // toybox find supports -printf on Android 11+, so mtime/size/path come out already
+        // separated; sorting happens on the device to keep the transfer small.
+        string script =
+            "find /sdcard/Movies /sdcard/DCIM /sdcard/Pictures /sdcard/Download " +
+            $"-maxdepth 2 -type f -printf '%T@|%s|%p\\n' 2>/dev/null | sort -rn | head -n {limit}";
+
+        var result = await RunAsync(
+            ["-s", serial, "shell", script],
+            cancellationToken,
+            TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+
+        return result.Success ? ParseRecentFiles(result.StdOut) : Array.Empty<RecentFile>();
+    }
+
+    /// <summary>Parses <c>find -printf '%T@|%s|%p'</c> lines.</summary>
+    public static IReadOnlyList<RecentFile> ParseRecentFiles(string output)
+    {
+        var files = new List<RecentFile>();
+
+        foreach (string line in output.Split('\n'))
+        {
+            string[] parts = line.Trim().Split('|', 3);
+            if (parts.Length != 3 || !parts[2].StartsWith('/'))
+            {
+                continue;
+            }
+
+            // Hidden files are Android's own bookkeeping (.escheck.tmp, .turing.dat) and are
+            // never what someone wants to pull.
+            if (System.IO.Path.GetFileName(parts[2]).StartsWith(".", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!double.TryParse(
+                    parts[0],
+                    System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out double seconds))
+            {
+                continue;
+            }
+
+            if (!long.TryParse(parts[1], out long size))
+            {
+                continue;
+            }
+
+            files.Add(new RecentFile(
+                parts[2],
+                size,
+                DateTimeOffset.FromUnixTimeSeconds((long)seconds).ToLocalTime()));
+        }
+
+        return files;
+    }
+
+    /// <summary>Copies a file off the phone.</summary>
+    public async Task<bool> PullFileAsync(
+        string serial,
+        string remotePath,
+        string localPath,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await RunAsync(
+            ["-s", serial, "pull", remotePath, localPath],
+            cancellationToken,
+            TimeSpan.FromMinutes(20)).ConfigureAwait(false);
+
+        return result.Success && File.Exists(localPath);
+    }
+
     /// <summary>Restarts adbd in TCP mode on the device (requires an authorized USB connection).</summary>
     public async Task EnableTcpipAsync(string serial, int port = 5555, CancellationToken cancellationToken = default)
     {
@@ -359,13 +505,26 @@ public sealed class AdbClient(string adbPath)
         result.EnsureSuccess("adb tcpip");
     }
 
-    /// <summary>Connects to a device over TCP. Returns true on success.</summary>
+    /// <summary>
+    /// Connects to a device over TCP. Returns true on success.
+    /// Windows only gives up on an unreachable host after ~21 s, so the timeout has to be
+    /// longer than that; otherwise every attempt to a phone on another network is cancelled
+    /// before adb can report the failure.
+    /// </summary>
     public async Task<bool> ConnectAsync(string endpoint, CancellationToken cancellationToken = default)
     {
-        var result = await RunAsync(
-            ["connect", endpoint],
-            cancellationToken,
-            TimeSpan.FromSeconds(8)).ConfigureAwait(false);
+        AdbResult result;
+        try
+        {
+            result = await RunAsync(
+                ["connect", endpoint],
+                cancellationToken,
+                TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
 
         return result.Success && !result.Combined.Contains("failed", StringComparison.OrdinalIgnoreCase)
             && !result.Combined.Contains("cannot", StringComparison.OrdinalIgnoreCase);

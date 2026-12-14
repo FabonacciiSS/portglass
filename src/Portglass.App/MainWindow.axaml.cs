@@ -665,7 +665,18 @@ public partial class MainWindow : Window
             StatusText.Text = $"连接 {endpoint} …";
             if (!await adb.ConnectAsync(endpoint))
             {
+                // A timeout means two very different things: the phone is on another network,
+                // or the router isolates clients. The first one is common and cheap to detect.
+                if (Portglass.Core.NetworkSubnet.FindLocalAddressInSameSubnet(ip) is null)
+                {
+                    AppLog.Warn($"wireless switch failed: phone {ip} is on a different network");
+                    StatusText.Text =
+                        $"无线连接失败：手机在 {ip}，电脑不在同一网段。请把手机连到电脑所在的 Wi-Fi，或让电脑加入手机所在的网络。";
+                    return;
+                }
+
                 NetworkDiagnostics.Result diagnosis = await NetworkDiagnostics.ExplainAsync(endpoint);
+                AppLog.Warn($"wireless switch failed: {endpoint} — {diagnosis.Advice}");
                 StatusText.Text = $"无线连接失败：{endpoint} 不可达 — {diagnosis.Advice}";
                 return;
             }
